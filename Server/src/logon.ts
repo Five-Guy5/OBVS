@@ -28,8 +28,15 @@ export function parseLogonRequest(input: unknown): LogonParseResult {
     return { ok: false, reason: "Unsupported protocol version." };
   }
 
-  const { protocolVersion, groupCode, observerName, clientVersion, authKey, matchSecret } =
-    values;
+  const {
+    protocolVersion,
+    groupCode,
+    observerName,
+    clientVersion,
+    authKey,
+    matchSecret,
+    clientLog,
+  } = values;
 
   if (typeof groupCode !== "string" || !GROUP_CODE_PATTERN.test(groupCode)) {
     return {
@@ -61,6 +68,10 @@ export function parseLogonRequest(input: unknown): LogonParseResult {
     return { ok: false, reason: "Match secret must be a string when present." };
   }
 
+  if (clientLog !== undefined && typeof clientLog !== "string") {
+    return { ok: false, reason: "Client log must be text when present." };
+  }
+
   const request: LogonRequest = {
     protocolVersion,
     groupCode,
@@ -71,6 +82,10 @@ export function parseLogonRequest(input: unknown): LogonParseResult {
 
   if (matchSecret !== undefined) {
     request.matchSecret = matchSecret;
+  }
+
+  if (clientLog !== undefined) {
+    request.clientLog = clientLog;
   }
 
   return { ok: true, request };

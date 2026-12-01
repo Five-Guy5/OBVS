@@ -19,6 +19,7 @@ import {
 } from "../src/broadcast.js";
 import { DEFAULT_CAPABILITIES, DEFAULT_PRODUCTION, type ServerConfig } from "../src/config.js";
 import { startIngestServer } from "../src/ingest.js";
+import { Observability } from "../src/observability.js";
 import { MatchRegistry } from "../src/registry.js";
 import { ingestSequence } from "../../Protocol/test/fixtures/index.js";
 
@@ -415,6 +416,34 @@ describe("broadcaster", () => {
     assert.ok(!wire.includes(claim.match.secret));
     assert.ok(!wire.includes("Secret Observer Name"));
     assert.ok(!/authKey|matchSecret/.test(wire));
+    broadcaster.close();
+  });
+
+  it("does not carry a stale latency sample across a subscriber gap", async () => {
+    const registry = new MatchRegistry();
+    const observability = new Observability();
+    const broadcaster = new Broadcaster(registry, {
+      ...options,
+      observability,
+      minPushIntervalMs: 10,
+    });
+    const claim = registry.claim("group_gap", observer);
+    assert.ok(claim.ok);
+
+    // Simulate an ingest event that arrives while nobody is subscribed.
+    observability.ingestReceived("group_gap", Date.now() - 5_000);
+    claim.match.append(scoreboardEvent("money-1", 100));
+    await sleep(20);
+    assert.deepEqual(observability.latency("group_gap"), { lastMs: null, averageMs: null });
+
+    const subscriber = recorder();
+    broadcaster.subscribe("group_gap", subscriber);
+    observability.ingestReceived("group_gap");
+    claim.match.append(scoreboardEvent("money-2", 200));
+    await waitFor(() => subscriber.received.length >= 2);
+
+    const latency = observability.latency("group_gap");
+    assert.ok(latency.lastMs !== null && latency.lastMs < 1_000);
     broadcaster.close();
   });
 });

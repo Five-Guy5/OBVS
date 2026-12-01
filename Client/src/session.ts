@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  ClientLogUpload,
   IngestEvent,
   IngestEventType,
   IngestPayloads,
@@ -58,12 +59,25 @@ export interface SocketLike {
   close(): void;
 }
 
+export interface SessionLogSink {
+  record(
+    level: 'info' | 'warn' | 'error',
+    event: string,
+    message?: string,
+    data?: unknown,
+  ): void;
+  addSecret?(secret: string | null | undefined): void;
+}
+
 export interface SessionOptions {
   clientVersion: string;
   allowInsecure: boolean;
   createSocket: (url: string) => SocketLike;
   onChange?: (status: SessionStatus) => void;
   outbox?: OutboxStore;
+  log?: SessionLogSink;
+  /** Include the bounded Client log in each logon, so failed connections are diagnosable. */
+  logText?: () => string;
 }
 
 /**
@@ -92,6 +106,8 @@ export class Session {
   #roundNumber: number | null = null;
   #roundPhase: RoundPhase | null = null;
   #ended = false;
+  #eventCount = 0;
+  readonly #eventTypes = new Map<string, number>();
 
   constructor(options: SessionOptions) {
     this.#options = options;
@@ -167,6 +183,7 @@ export class Session {
 
   /** Manual Disconnect: suppress automatic triggers until the next match begins. */
   disconnect(): void {
+    this.#log('info', 'session.disconnect', undefined, { eventCount: this.#eventCount });
     this.#suppressAuto = true;
     this.#auto = false;
     this.#autoPending = false;
@@ -184,6 +201,33 @@ export class Session {
         return;
       }
       this.#socket.close();
+    }
+  }
+
+  /** Upload a bounded Client log snapshot over the authenticated ingest socket. */
+  publishLogs(text: string): boolean {
+    const socket = this.#socket;
+
+    if (
+      socket === null ||
+      socket.readyState !== OPEN ||
+      (this.#state !== 'live' && this.#state !== 'stopping') ||
+      text.length === 0
+    ) {
+      return false;
+    }
+
+    try {
+      const frame: ClientLogUpload = {
+        type: 'client.logs',
+        format: 'obvs.client-log',
+        version: 1,
+        text,
+      };
+      socket.send(JSON.stringify(frame));
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -231,6 +275,7 @@ export class Session {
 
     this.#ended = false;
     this.#sentIds.clear();
+    this.#log('info', 'session.connecting', undefined, { groupCode: config.groupCode, reconnecting });
     if (!reconnecting) this.#update('connecting', null);
 
     let socket: SocketLike;
@@ -250,6 +295,9 @@ export class Session {
       authKey: config.authKey.length > 0 ? config.authKey : null,
     };
     if (this.#matchSecret !== null) logon.matchSecret = this.#matchSecret;
+
+    const clientLog = this.#options.logText?.() ?? '';
+    if (clientLog.length > 0) logon.clientLog = clientLog;
 
     socket.addEventListener('open', () => {
       if (this.#socket !== socket) return;
@@ -274,9 +322,11 @@ export class Session {
         return;
       }
       this.#matchSecret = response.matchSecret;
+      this.#addSecret(response.matchSecret);
       this.#sentIds.clear();
       this.#reconnectAttempt = 0;
       this.#clearReconnectTimer();
+      this.#log('info', 'session.live', undefined, { groupCode: config.groupCode });
       this.#update('live', null);
       this.#persist();
       this.#drain();
@@ -304,6 +354,7 @@ export class Session {
   }
 
   #connectionFailed(message: string): void {
+    this.#log('warn', 'session.error', message, { eventCount: this.#eventCount });
     const socket = this.#detachSocket();
     socket?.close();
 
@@ -456,6 +507,17 @@ export class Session {
     if (this.#outboxIds.has(event.eventId)) return;
     this.#outboxIds.add(event.eventId);
     this.#outbox.push(event);
+    this.#eventCount += 1;
+    this.#eventTypes.set(event.type, (this.#eventTypes.get(event.type) ?? 0) + 1);
+
+    // Long matches still leave periodic count lines in the uploaded log.
+    if (this.#eventCount % 100 === 0) {
+      this.#log('info', 'session.event-count', undefined, {
+        total: this.#eventCount,
+        types: Object.fromEntries(this.#eventTypes),
+      });
+    }
+
     this.#pruneOutbox();
     if (persist) this.#persist();
   }
@@ -499,6 +561,11 @@ export class Session {
   }
 
   #stop(): void {
+    this.#log('info', 'session.event-count', undefined, {
+      total: this.#eventCount,
+      types: Object.fromEntries(this.#eventTypes),
+    });
+    this.#log('info', 'session.stopped');
     this.#ended = true;
     this.#discardSession();
     this.#suppressAuto = false;
@@ -516,6 +583,7 @@ export class Session {
   }
 
   #rejected(reason: string): void {
+    this.#log('warn', 'session.rejected', reason, { eventCount: this.#eventCount });
     this.#clearReconnectTimer();
     const socket = this.#detachSocket();
     this.#autoPending = false;
@@ -542,6 +610,7 @@ export class Session {
   }
 
   #fail(message: string): void {
+    this.#log('error', 'session.error', message, { eventCount: this.#eventCount });
     this.#clearReconnectTimer();
     this.#reconnectAttempt = 0;
     const socket = this.#detachSocket();
@@ -564,6 +633,8 @@ export class Session {
     this.#outboxIds.clear();
     this.#sentIds.clear();
     this.#warning = null;
+    this.#eventCount = 0;
+    this.#eventTypes.clear();
     this.#options.outbox?.clear();
   }
 
@@ -598,6 +669,27 @@ export class Session {
     this.#state = state;
     this.#error = error;
     this.#options.onChange?.(this.status);
+  }
+
+  #log(
+    level: 'info' | 'warn' | 'error',
+    event: string,
+    message?: string,
+    data?: unknown,
+  ): void {
+    try {
+      this.#options.log?.record(level, event, message, data);
+    } catch {
+      // Diagnostics must never break the match session.
+    }
+  }
+
+  #addSecret(secret: string | null | undefined): void {
+    try {
+      this.#options.log?.addSecret?.(secret);
+    } catch {
+      // Diagnostics must never break the match session.
+    }
   }
 }
 

@@ -6,11 +6,13 @@ import {
   type ServerResponse,
 } from "node:http";
 
-import type { TeamId } from "@obvs/protocol";
+import type { CapabilityAdvertisement, TeamId } from "@obvs/protocol";
 
+import type { Broadcaster } from "./broadcast.js";
 import { DEFAULT_ADMIN_PORT, type ServerConfig } from "./config.js";
 import { LogonLimiter } from "./ingest.js";
 import { constantTimeEqual, GROUP_CODE_PATTERN } from "./logon.js";
+import { Observability, type LogLevel } from "./observability.js";
 import {
   exportProduction,
   parseProductionConfig,
@@ -19,19 +21,21 @@ import {
 } from "./production.js";
 import type { MatchRegistry } from "./registry.js";
 import { editMapWinner, removeMapResult, seriesIdOf, seriesState } from "./series.js";
+import { buildStatus } from "./status.js";
 import { StoreFullError, type GroupStore } from "./store.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
 const HEADERS_TIMEOUT_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const GROUP_ROUTE =
-  /^\/groups\/([^/]+)\/(config|config\/export|config\/import|series|series\/reset)$/;
+  /^\/groups\/([^/]+)\/(config|config\/export|config\/import|series|series\/reset|client-logs)$/;
 const SERIES_MAP_ROUTE = /^\/groups\/([^/]+)\/series\/maps\/([1-9]\d*)$/;
-
+const LOG_LEVELS: ReadonlySet<LogLevel> = new Set(["info", "warn", "error"]);
 
 interface Reply {
   status: number;
   body?: unknown;
+  text?: string;
   headers?: OutgoingHttpHeaders;
 }
 
@@ -46,18 +50,32 @@ class HttpError extends Error {
   }
 }
 
-/** Authenticated per-group config CRUD, JSON import/export, and Series reset (S.5.1). */
+/** Authenticated per-group config CRUD, JSON import/export, Series reset, and status (S.5.1, S.5.3). */
 export function startAdminServer(
   config: ServerConfig,
   store: GroupStore,
   adminKey: string,
   registry: MatchRegistry,
+  observability = new Observability(),
+  broadcaster?: Broadcaster,
 ): Promise<Server> {
   return new Promise((resolve, reject) => {
     const limiter = new LogonLimiter();
     const allowedOrigins = config.adminOrigins ?? [];
+    observability.addSecret(adminKey, true);
     const server = createServer((request, response) => {
-      void handleRequest(request, response, store, adminKey, limiter, allowedOrigins, registry);
+      void handleRequest(
+        request,
+        response,
+        store,
+        adminKey,
+        limiter,
+        allowedOrigins,
+        registry,
+        observability,
+        config.capabilities,
+        broadcaster,
+      );
     });
 
     server.headersTimeout = HEADERS_TIMEOUT_MS;
@@ -81,6 +99,9 @@ async function handleRequest(
   limiter: LogonLimiter,
   allowedOrigins: readonly string[],
   registry: MatchRegistry,
+  observability: Observability,
+  capabilities: CapabilityAdvertisement,
+  broadcaster?: Broadcaster,
 ): Promise<void> {
   const ip = request.socket.remoteAddress ?? "unknown";
   const method = request.method ?? "GET";
@@ -117,18 +138,36 @@ async function handleRequest(
       });
     } else {
       limiter.reset(ip);
-      reply = await route(method, path, request, store, registry);
+      reply = await route(
+        method,
+        path,
+        request,
+        store,
+        registry,
+        observability,
+        capabilities,
+        broadcaster,
+      );
     }
   } catch (error) {
     if (error instanceof HttpError) {
+      if (error.status === 401 || error.status === 429) {
+        observability.log("warn", "admin.auth", { message: error.message, data: { ip, status: error.status } });
+      }
+
       const body = error.details === undefined
         ? { error: error.message }
         : { error: error.message, details: error.details };
       reply = { status: error.status, body, ...(error.headers ? { headers: error.headers } : {}) };
     } else if (error instanceof StoreFullError) {
+      observability.log("error", "admin.store", { message: error.message });
       reply = { status: 507, body: { error: error.message } };
     } else {
       console.error(`[admin] request error ${method} ${path}: ${errorMessage(error)}`);
+      observability.log("error", "admin.request", {
+        message: errorMessage(error),
+        data: { method, path },
+      });
       reply = { status: 500, body: { error: "The server could not complete the request." } };
     }
   }
@@ -142,6 +181,15 @@ async function handleRequest(
 
   send(response, { ...reply, headers: { Vary: "Origin", ...cors, ...reply.headers } });
   console.log(`[admin] request ${ip} ${method} ${path} status=${reply.status}`);
+
+  // Status and log polling must not push event and connection lines out of the ring.
+  const requestData = { ip, method, path, status: reply.status };
+
+  if (reply.status >= 400 && reply.status < 500 && reply.status !== 401 && reply.status !== 429) {
+    observability.log("warn", "admin.request", { data: requestData });
+  } else if (reply.status < 400 && method !== "GET" && method !== "OPTIONS") {
+    observability.log("info", "admin.request", { data: requestData });
+  }
 }
 
 async function route(
@@ -150,7 +198,23 @@ async function route(
   request: IncomingMessage,
   store: GroupStore,
   registry: MatchRegistry,
+  observability: Observability,
+  capabilities: CapabilityAdvertisement,
+  broadcaster?: Broadcaster,
 ): Promise<Reply> {
+  if (path === "/status") {
+    allowMethods(method, ["GET"]);
+    return {
+      status: 200,
+      body: buildStatus(registry, observability, capabilities, broadcaster),
+    };
+  }
+
+  if (path === "/logs") {
+    allowMethods(method, ["GET"]);
+    return { status: 200, body: logView(request, observability) };
+  }
+
   if (path === "/groups") {
     allowMethods(method, ["GET"]);
     return { status: 200, body: { groups: store.groups() } };
@@ -232,6 +296,24 @@ async function route(
     case "config/import":
       allowMethods(method, ["POST"]);
       return saveConfig(store, groupCode, parseProductionExport(await readJson(request)));
+
+    case "client-logs": {
+      allowMethods(method, ["GET"]);
+      const clientLog = observability.clientLog(groupCode);
+
+      if (clientLog === null) {
+        throw new HttpError(404, "No Client log uploaded for this group code.");
+      }
+
+      return {
+        status: 200,
+        text: clientLog.text,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Content-Disposition": `attachment; filename="obvs-client-${groupCode}.log"`,
+        },
+      };
+    }
 
     case "series":
       allowMethods(method, ["GET", "DELETE"]);
@@ -320,6 +402,47 @@ function seriesView(store: GroupStore, groupCode: string) {
   };
 }
 
+function logView(request: IncomingMessage, observability: Observability) {
+  const url = urlOf(request);
+  const rawLimit = url.searchParams.get("limit");
+  const rawLevel = url.searchParams.get("level");
+  const groupCode = url.searchParams.get("groupCode") ?? undefined;
+  let limit = 100;
+
+  if (rawLimit !== null) {
+    limit = Number(rawLimit);
+
+    if (!Number.isInteger(limit) || limit < 1) {
+      throw new HttpError(422, "limit must be a positive integer.");
+    }
+  }
+
+  if (rawLevel !== null && !LOG_LEVELS.has(rawLevel as LogLevel)) {
+    throw new HttpError(422, 'level must be "info", "warn", or "error".');
+  }
+
+  if (groupCode !== undefined && !GROUP_CODE_PATTERN.test(groupCode)) {
+    throw new HttpError(400, "Group code must be 1-64 letters, digits, hyphens, or underscores.");
+  }
+
+  return {
+    logs: observability.recent({
+      limit,
+      ...(rawLevel === null ? {} : { level: rawLevel as LogLevel }),
+      ...(groupCode === undefined ? {} : { groupCode }),
+    }),
+    retention: { maxLogs: observability.maxLogs },
+  };
+}
+
+function urlOf(request: IncomingMessage): URL {
+  try {
+    return new URL(request.url ?? "/", "http://localhost");
+  } catch {
+    throw new HttpError(400, "The request target is not valid.");
+  }
+}
+
 function allowMethods(method: string, allowed: readonly string[]): void {
   if (!allowed.includes(method)) {
     throw new HttpError(405, `Use ${allowed.join(" or ")} here.`, undefined, {
@@ -390,6 +513,11 @@ function send(response: ServerResponse, reply: Reply): void {
     "X-Content-Type-Options": "nosniff",
     ...reply.headers,
   };
+
+  if (reply.text !== undefined) {
+    response.writeHead(reply.status, headers).end(reply.text);
+    return;
+  }
 
   if (reply.body === undefined) {
     response.writeHead(reply.status, headers).end();

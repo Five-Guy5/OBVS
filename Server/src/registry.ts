@@ -25,6 +25,13 @@ export class MatchRegistry {
     return this.#matches.get(groupCode);
   }
 
+  /** Every held Match, in group-code order, for the admin status view. */
+  list(): Match[] {
+    return [...this.#matches.values()].sort((left, right) =>
+      left.groupCode.localeCompare(right.groupCode),
+    );
+  }
+
   /** Hear about Match creation, appended events, and removal; returns an unsubscribe. */
   onChange(listener: ChangeListener): () => void {
     this.#listeners.add(listener);
