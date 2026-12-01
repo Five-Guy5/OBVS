@@ -283,4 +283,45 @@ describe("applyEvent pause state", () => {
     assert.equal(state.pause, null);
     assert.deepEqual(state.timeoutsUsed, [0, 0]);
   });
+
+  it("ignores manual pauses after the Match has ended", () => {
+    const state = replay(
+      [
+        event("end", "match.end", "2026-01-01T00:00:10Z", { winningTeamId: 0 }),
+        event("p1", "manual", "2026-01-01T00:00:11Z", { action: "tech_pause_toggle" }),
+        event("p2", "manual", "2026-01-01T00:00:12Z", { action: "timeout_left" }),
+      ],
+      timeout,
+    );
+
+    assert.equal(state.pause, null);
+    assert.deepEqual(state.timeoutsUsed, [0, 0]);
+  });
+
+  it("ignores an unknown manual action instead of ending the Match", () => {
+    const unknown = {
+      protocolVersion: PROTOCOL_VERSION,
+      eventId: "p-unknown",
+      type: "manual",
+      capturedAt: "2026-01-01T00:00:10Z",
+      payload: { action: "future_action" },
+    } as unknown as IngestEvent;
+    const state = replay([unknown], timeout);
+
+    assert.equal(state.ended, false);
+    assert.equal(state.pause, null);
+  });
+
+  it("leaves a running timeout alone when tech pause is toggled", () => {
+    const state = replay(
+      [
+        event("p1", "manual", "2026-01-01T00:00:10Z", { action: "timeout_left" }),
+        event("p2", "manual", "2026-01-01T00:00:11Z", { action: "tech_pause_toggle" }),
+      ],
+      timeout,
+    );
+
+    assert.equal(state.pause?.kind, "timeout");
+    assert.deepEqual(state.timeoutsUsed, [1, 0]);
+  });
 });

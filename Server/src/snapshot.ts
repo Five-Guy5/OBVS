@@ -5,6 +5,7 @@ import {
   type MatchPause,
   type MatchSnapshot,
   type MatchThresholds,
+  type PauseState,
   type PlayerSnapshot,
   type PlayerTuple,
   type ProductionConfig,
@@ -16,7 +17,7 @@ import {
 } from "@obvs/protocol";
 
 import { seriesState } from "./series.js";
-import type { MatchState, PauseState, PlayerState } from "./state.js";
+import type { MatchState, PlayerState } from "./state.js";
 
 export interface SeriesResult {
   /** One entry per map; see `seriesKey`. */
@@ -94,8 +95,12 @@ function buildMatch(
 
 /** A tech pause has no clock; a tactical timeout disappears once its time is up. */
 function buildPause(pause: PauseState | null, nowMs: number): MatchPause | null {
-  if (pause === null || pause.kind === "tech") {
-    return pause;
+  if (pause === null) {
+    return null;
+  }
+
+  if (pause.kind === "tech") {
+    return { ...pause };
   }
 
   const remainingMs = Math.min(

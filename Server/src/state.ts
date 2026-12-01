@@ -9,6 +9,7 @@ import type {
   PlayerWeapon,
   RoundResult,
   RoundState,
+  PauseState,
   SpikeState,
   TeamId,
   TimeoutConfig,
@@ -32,20 +33,6 @@ export interface PlayerState {
   spikeCarrier: boolean | null;
   availability: FieldAvailabilityMap<PlayerField>;
 }
-
-export type PauseState =
-  | {
-      kind: "timeout";
-      teamId: TeamId;
-      durationMs: number;
-      startedAt: string;
-      endsAt: string;
-    }
-  | {
-      kind: "tech";
-      teamId: null;
-      startedAt: string;
-    };
 
 /** Authoritative Match state, derived only from ingest events. */
 export interface MatchState {
@@ -279,6 +266,11 @@ export function applyEvent(
       return { ...state, observedPuuid: event.payload.puuid, observedAt: at };
 
     case "manual": {
+      // Manual corrections stop at the final screen; a late hotkey must not reopen a pause.
+      if (state.ended) {
+        return state;
+      }
+
       switch (event.payload.action) {
         case "spike_planted":
           return {
@@ -287,14 +279,16 @@ export function applyEvent(
             availability: { ...state.availability, spike: { source: "manual", updatedAt: at } },
           };
 
-        case "tech_pause_toggle":
-          return {
-            ...state,
-            pause:
-              state.pause?.kind === "tech"
-                ? null
-                : { kind: "tech", teamId: null, startedAt: at },
-          };
+        case "tech_pause_toggle": {
+          if (state.pause?.kind === "tech") {
+            return { ...state, pause: null };
+          }
+
+          // A running tactical timeout keeps its clock; the toggle only starts a tech pause.
+          return state.pause === null
+            ? { ...state, pause: { kind: "tech", teamId: null, startedAt: at } }
+            : state;
+        }
 
         case "timeout_left":
         case "timeout_right": {
@@ -320,6 +314,10 @@ export function applyEvent(
             timeoutsUsed,
           };
         }
+
+        // Unknown actions must not fall through and end the Match.
+        default:
+          return state;
       }
     }
 

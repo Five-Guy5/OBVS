@@ -137,6 +137,38 @@ describe("broadcaster", () => {
     broadcaster.close();
   });
 
+  it("pushes a cleared pause when a tactical timeout expires", async () => {
+    const production: ProductionConfig = {
+      ...DEFAULT_PRODUCTION,
+      timeout: { durationMs: 50, countsPerTeam: 2 },
+    };
+    const registry = new MatchRegistry(() => production.timeout);
+    const broadcaster = new Broadcaster(registry, {
+      ...options,
+      production,
+      minPushIntervalMs: 10,
+    });
+    const subscriber = recorder();
+    broadcaster.subscribe("group_1", subscriber);
+    const claim = registry.claim("group_1", observer);
+    assert.ok(claim.ok);
+    claim.match.append({
+      protocolVersion: PROTOCOL_VERSION,
+      eventId: "pause-expire",
+      type: "manual",
+      capturedAt: new Date().toISOString(),
+      payload: { action: "timeout_left" },
+    });
+
+    await waitFor(() =>
+      subscriber.received.some(
+        ({ snapshot }) =>
+          snapshot.match?.pause === null && snapshot.match?.timeoutsUsed[0] === 1,
+      ),
+    );
+    broadcaster.close();
+  });
+
   it("pushes changes with a rising sequence that restarts for a new Match", async () => {
     const { registry, broadcaster } = setup();
     const subscriber = recorder();

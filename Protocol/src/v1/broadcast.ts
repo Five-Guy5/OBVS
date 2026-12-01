@@ -107,6 +107,9 @@ export interface TechPause {
 
 export type MatchPause = TacticalTimeoutPause | TechPause;
 
+/** Match state before the snapshot computes the remaining time (server-side only). */
+export type PauseState = Omit<TacticalTimeoutPause, "remainingMs"> | TechPause;
+
 export interface MatchSnapshot {
   running: boolean;
   map: string | null;
