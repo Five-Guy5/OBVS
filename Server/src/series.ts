@@ -37,6 +37,8 @@ const MAX_CLOSED_KEYS = 50;
  * match.info is keyed by the Match id; the marker lets the game id arriving later
  * be closed too without ignoring the rest of that Match's maps.
  */
+// shortcut: markers share the 50-key closedKeys cap, upgrade to a separate
+// tombstone list if a group ever needs more than ~25 corrections per series.
 const CORRECTED_PREFIX = "corrected:";
 const correctedKey = (key: string): string => `${CORRECTED_PREFIX}${key}`;
 const closeKeys = (record: SeriesRecord, key: string): string[] =>
