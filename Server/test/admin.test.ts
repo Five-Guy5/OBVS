@@ -297,7 +297,7 @@ describe("config API", () => {
     assert.equal(store.series("group_series"), null);
   });
 
-  it("corrects a recorded map winner", async () => {
+  it("corrects a recorded map winner or draw", async () => {
     store.updateSeries("group_edit", () => ({
       number: 1,
       startedAt: NOW,
@@ -306,11 +306,20 @@ describe("config API", () => {
     }));
 
     const response = await call("PATCH", "/groups/group_edit/series/maps/1", { winningTeamId: 1 });
-    const body = await bodyOf<{ maps: Array<{ winningTeamId: number | null }> }>(response);
+    const body = await bodyOf<SeriesBody>(response);
 
     assert.equal(response.status, 200);
     assert.equal(body.maps[0]?.winningTeamId, 1);
+    assert.deepEqual(body.wins, [0, 1]);
     assert.equal(store.series("group_edit")?.maps[0]?.winningTeamId, 1);
+
+    const draw = await call("PATCH", "/groups/group_edit/series/maps/1", { winningTeamId: null });
+    const drawBody = await bodyOf<SeriesBody>(draw);
+
+    assert.equal(draw.status, 200);
+    assert.equal(drawBody.maps[0]?.winningTeamId, null);
+    assert.deepEqual(drawBody.wins, [0, 0]);
+    assert.equal(store.series("group_edit")?.maps[0]?.winningTeamId, null);
   });
 
   it("deletes one recorded map and recomputes the Series", async () => {
@@ -388,6 +397,29 @@ describe("config API", () => {
     }
   });
 
+  it("recomputes wins and decided state after a delete in BO1, BO3, and BO5", async () => {
+    const cases = [
+      { group: "group_delete_bo1", format: "BO1", winners: [0], position: 1, wins: [0, 0], decided: false },
+      { group: "group_delete_bo3", format: "BO3", winners: [0, 0], position: 2, wins: [1, 0], decided: false },
+      { group: "group_delete_bo5", format: "BO5", winners: [0, 1, 0], position: 3, wins: [1, 1], decided: false },
+    ] as const;
+
+    for (const entry of cases) {
+      await call("PUT", `/groups/${entry.group}/config`, {
+        ...DEFAULT_PRODUCTION,
+        seriesFormat: entry.format,
+      });
+      seedSeries(store, entry.group, [...entry.winners]);
+
+      const response = await call("DELETE", `/groups/${entry.group}/series/maps/${entry.position}`);
+      const body = await bodyOf<SeriesBody>(response);
+
+      assert.equal(response.status, 200);
+      assert.deepEqual(body.wins, entry.wins);
+      assert.equal(body.decided, entry.decided);
+    }
+  });
+
   it("does not let a held ended Match resurrect a deleted Series", async () => {
     const broadcaster = new Broadcaster(registry, {
       store,
@@ -441,7 +473,7 @@ describe("config API", () => {
     broadcaster.close();
   });
 
-  it("pushes a corrected Series to Broadcast subscribers", async () => {
+  it("pushes a corrected and deleted Series to Broadcast subscribers", async () => {
     const broadcaster = new Broadcaster(registry, {
       store,
       capabilities: DEFAULT_CAPABILITIES,
@@ -468,6 +500,20 @@ describe("config API", () => {
 
       assert.deepEqual(received.at(-1)?.series.wins, [0, 1]);
       assert.equal(received.at(-1)?.series.maps[0]?.winningTeamId, 1);
+
+      const removed = await call("DELETE", "/groups/group_series_push/series/maps/1");
+      assert.equal(removed.status, 200);
+
+      for (
+        let attempt = 0;
+        attempt < 100 && received.at(-1)?.series.maps.length !== 0;
+        attempt += 1
+      ) {
+        await sleep(10);
+      }
+
+      assert.deepEqual(received.at(-1)?.series.maps, []);
+      assert.deepEqual(received.at(-1)?.series.wins, [0, 0]);
     } finally {
       broadcaster.close();
     }

@@ -167,22 +167,22 @@ async function route(
     }
 
     allowMethods(method, ["PATCH", "DELETE"]);
-    const winningTeamId = method === "DELETE" ? null : parseWinningTeamId(await readJson(request));
     const series = store.series(groupCode);
 
     if (series === null || series.maps[index] === undefined) {
       throw new HttpError(404, "No saved map result at that position.");
     }
 
-    store.updateSeries(groupCode, (current) => {
-      if (current === null) {
-        return null;
-      }
-
-      return method === "DELETE"
-        ? (removeMapResult(current, index) ?? current)
-        : (editMapWinner(current, index, winningTeamId) ?? current);
-    });
+    if (method === "DELETE") {
+      store.updateSeries(groupCode, (current) =>
+        current === null ? null : (removeMapResult(current, index) ?? current),
+      );
+    } else {
+      const winningTeamId = parseWinningTeamId(await readJson(request));
+      store.updateSeries(groupCode, (current) =>
+        current === null ? null : (editMapWinner(current, index, winningTeamId) ?? current),
+      );
+    }
 
     return { status: 200, body: seriesView(store, groupCode) };
   }

@@ -110,6 +110,40 @@ describe("tracking the live map", () => {
     assert.equal(trackLiveMap(deleted, ended("g1", 1), "BO3", NOW), deleted);
   });
 
+  it("keeps a correction or delete when the game id arrives after match.info", () => {
+    const provisional: LiveMap = {
+      key: "match-1",
+      provisionalKey: "match-1",
+      map: "Haven",
+      running: false,
+      ended: true,
+      winningTeamId: 0,
+    };
+    const lateInfo: LiveMap = { ...provisional, key: "g0" };
+    const recorded = trackLiveMap(null, provisional, "BO3", NOW)!;
+
+    const deleted = removeMapResult(recorded, 0)!;
+    const afterDelete = trackLiveMap(deleted, lateInfo, "BO3", NOW)!;
+    assert.deepEqual(afterDelete.maps, []);
+    assert.ok(afterDelete.closedKeys.includes("g0"));
+    assert.deepEqual(
+      seriesState("s", afterDelete.maps, "BO3", { key: "g0", map: "Haven" }, afterDelete.closedKeys)
+        .maps,
+      [],
+    );
+    const nextMap = trackLiveMap(afterDelete, { ...lateInfo, key: "g1", winningTeamId: 1 }, "BO3", NOW)!;
+    assert.deepEqual(nextMap.maps.map((map) => map.key), ["g1"]);
+
+    const edited = editMapWinner(recorded, 0, 1)!;
+    const afterEdit = trackLiveMap(edited, lateInfo, "BO3", NOW)!;
+    assert.deepEqual(afterEdit.maps.map((map) => map.winningTeamId), [1]);
+    assert.ok(afterEdit.closedKeys.includes("g0"));
+    assert.deepEqual(
+      seriesState("s", afterEdit.maps, "BO3", { key: "g0", map: "Haven" }, afterEdit.closedKeys).maps,
+      [{ map: "Haven", winningTeamId: 1 }],
+    );
+  });
+
   it("returns the same record when nothing changed", () => {
     const record = play("BO3", [0])!;
 

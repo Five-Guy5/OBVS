@@ -32,6 +32,15 @@ const WINS_NEEDED: Record<SeriesFormat, number> = { BO1: 1, BO3: 2, BO5: 3 };
 const MAPS_IN_FORMAT: Record<SeriesFormat, number> = { BO1: 1, BO3: 3, BO5: 5 };
 /** Enough to cover any Match still held from earlier series; older keys can never recur. */
 const MAX_CLOSED_KEYS = 50;
+/**
+ * Also marks a key closed by an admin edit or delete. A result recorded before
+ * match.info is keyed by the Match id; the marker lets the game id arriving later
+ * be closed too without ignoring the rest of that Match's maps.
+ */
+const CORRECTED_PREFIX = "corrected:";
+const correctedKey = (key: string): string => `${CORRECTED_PREFIX}${key}`;
+const closeKeys = (record: SeriesRecord, key: string): string[] =>
+  [...record.closedKeys, key, correctedKey(key)].slice(-MAX_CLOSED_KEYS);
 
 /** Keeps the first series' id equal to the id shown before any map was played. */
 export function seriesIdOf(groupCode: string, record: SeriesRecord | null): string {
@@ -40,9 +49,14 @@ export function seriesIdOf(groupCode: string, record: SeriesRecord | null): stri
 }
 
 export function newSeries(previous: SeriesRecord | null, now: string): SeriesRecord {
+  // Correction markers belong to the series they were made in; a rollover keeps
+  // the plain map keys, which already stop a held Match re-recording old maps.
   const closedKeys = previous === null
     ? []
-    : [...previous.closedKeys, ...previous.maps.map((map) => map.key)].slice(-MAX_CLOSED_KEYS);
+    : [
+        ...previous.closedKeys.filter((key) => !key.startsWith(CORRECTED_PREFIX)),
+        ...previous.maps.map((map) => map.key),
+      ].slice(-MAX_CLOSED_KEYS);
 
   return { number: (previous?.number ?? 0) + 1, startedAt: now, maps: [], closedKeys };
 }
@@ -83,7 +97,7 @@ export function editMapWinner(
     maps: record.maps.map((entry, entryIndex) =>
       entryIndex === index ? { ...entry, winningTeamId } : entry,
     ),
-    closedKeys: [...record.closedKeys, map.key].slice(-MAX_CLOSED_KEYS),
+    closedKeys: closeKeys(record, map.key),
   };
 }
 
@@ -101,7 +115,7 @@ export function removeMapResult(record: SeriesRecord, index: number): SeriesReco
   return {
     ...record,
     maps: record.maps.filter((_, entryIndex) => entryIndex !== index),
-    closedKeys: [...record.closedKeys, map.key].slice(-MAX_CLOSED_KEYS),
+    closedKeys: closeKeys(record, map.key),
   };
 }
 
@@ -132,6 +146,23 @@ export function trackLiveMap(
   // A map from an earlier series, still held by its Match after a reset or rollover.
   if (record?.closedKeys.includes(live.key)) {
     return record;
+  }
+
+  // An admin edit or delete closed a result recorded before match.info. The
+  // first game id to arrive is that same map: close it too and drop the marker,
+  // so the correction survives and later maps in the Match are still recorded.
+  if (
+    record !== null &&
+    live.key !== live.provisionalKey &&
+    record.closedKeys.includes(correctedKey(live.provisionalKey))
+  ) {
+    return {
+      ...record,
+      closedKeys: [
+        ...record.closedKeys.filter((key) => key !== correctedKey(live.provisionalKey)),
+        live.key,
+      ].slice(-MAX_CLOSED_KEYS),
+    };
   }
 
   // Nothing is saved until a map ends, so group codes that never finish a map leave no record.
