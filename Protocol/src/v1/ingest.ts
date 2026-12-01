@@ -189,6 +189,15 @@ export type IngestEvent = {
   };
 }[IngestEventType];
 
+/** Optional Client diagnostics upload over an authenticated ingest socket (NF.9.3). */
+export interface ClientLogUpload {
+  type: "client.logs";
+  format: "obvs.client-log";
+  version: 1;
+  /** JSON Lines produced by the Client's bounded log. */
+  text: string;
+}
+
 /** First logon and resume logon (S.2.1). */
 export interface LogonRequest {
   /** Untrusted on arrival; the server gate validates it (NF.9.1). */
@@ -200,6 +209,8 @@ export interface LogonRequest {
   authKey: string | null;
   /** Present only when resuming a live Match (C.3.3, S.2.3). */
   matchSecret?: string;
+  /** Bounded Client diagnostics snapshot; lets a failed logon still export logs. */
+  clientLog?: string;
 }
 
 /** Logon acknowledgement (S.2.2). */

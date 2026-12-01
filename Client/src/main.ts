@@ -4,6 +4,7 @@ import * as keytar from 'keytar';
 import { userInfo } from 'node:os';
 import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createClientLog } from './log';
 import { createFileOutbox } from './outbox';
 import {
   Session,
@@ -71,6 +72,9 @@ let sessionRestored = false;
 const pendingGep: Array<{ kind: 'info' | 'event'; update: GepUpdate }> = [];
 
 const outbox = createFileOutbox(() => join(app.getPath('userData'), 'outbox.json'));
+const clientLog = createClientLog({
+  filePath: () => join(app.getPath('userData'), 'obvs-client.log'),
+});
 
 const session = new Session({
   clientVersion: app.getVersion(),
@@ -78,6 +82,8 @@ const session = new Session({
   createSocket: (url) => new WebSocket(url) as unknown as SocketLike,
   onChange: publishStatus,
   outbox,
+  log: clientLog,
+  logText: () => clientLog.text(),
 });
 
 // Register before app readiness so Valorant is detected if it is already running.
@@ -154,6 +160,7 @@ async function refreshSessionConfig(): Promise<PublicSettings | null> {
       return null;
     }
     const authKey = (await keytar.getPassword(SERVICE, ACCOUNT)) ?? '';
+    clientLog.addSecret(authKey);
     const config: SessionConfig = {
       serverUrl: stored.serverUrl,
       groupCode: stored.groupCode,
@@ -175,6 +182,9 @@ function publishStatus(status: SessionStatus): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('session:status', status);
   }
+
+  // The final log is uploaded before the socket closes; earlier logs ride each logon.
+  if (status.state === 'stopping') session.publishLogs(clientLog.text());
 }
 
 function createToastWindow(): void {
@@ -295,8 +305,10 @@ function attachGep(): void {
     if (gameId !== VALORANT_GAME_ID) return;
     event.enable();
     console.log(`[gep] Valorant detected (${gameId}); requesting features.`);
+    clientLog.record('info', 'gep.detected', undefined, { gameId });
     gep.setRequiredFeatures(gameId, GEP_FEATURES).catch((error: unknown) => {
       console.error(`[gep] could not set required features: ${String(error)}`);
+      clientLog.record('error', 'gep.features', String(error));
     });
   });
   gep.on('new-info-update', (_event, gameId, data) => {
@@ -309,6 +321,7 @@ function attachGep(): void {
   });
   gep.on('error', (_event, gameId, error) => {
     console.error(`[gep] game ${gameId}: ${error}`);
+    clientLog.record('error', 'gep.error', error, { gameId });
   });
 }
 
@@ -411,7 +424,6 @@ app.whenReady().then(async () => {
   // Retry if the Overwolf package manager was not exposed at module load.
   setupGep();
   if (!gepListening) console.warn('[gep] Overwolf package manager is unavailable.');
-
   createToastWindow();
   const settings = await refreshSessionConfig();
   const hotkeyError = applyHotkeys(settings?.hotkeys ?? DEFAULT_HOTKEYS);
@@ -426,6 +438,7 @@ app.whenReady().then(async () => {
     if (session.restore(stored)) session.resume();
   } catch (error) {
     console.error(`[outbox] could not load stored session: ${String(error)}`);
+    clientLog.record('error', 'outbox.load', String(error));
   } finally {
     sessionRestored = true;
     for (const { kind, update } of pendingGep.splice(0)) {

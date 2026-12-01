@@ -6,11 +6,13 @@ import { startAdminServer } from "./admin.js";
 import { createBroadcaster, startBroadcastServer } from "./broadcast.js";
 import { DEFAULT_PRODUCTION, loadConfig } from "./config.js";
 import { startIngestServer } from "./ingest.js";
+import { Observability } from "./observability.js";
 import { MatchRegistry } from "./registry.js";
 import { GroupStore } from "./store.js";
 
 const config = loadConfig();
 const registry = new MatchRegistry();
+const observability = new Observability();
 const host = config.host ?? "127.0.0.1";
 const servers: WebSocketServer[] = [];
 let admin: Server | null = null;
@@ -22,9 +24,10 @@ try {
     config.production ?? DEFAULT_PRODUCTION,
     config.maxSeriesOnlyGroups,
   );
-  const ingest = await startIngestServer(config, registry);
+  const ingest = await startIngestServer(config, registry, observability);
   servers.push(ingest);
-  const broadcast = await startBroadcastServer(config, createBroadcaster(config, registry, store));
+  const broadcaster = createBroadcaster(config, registry, store, observability);
+  const broadcast = await startBroadcastServer(config, broadcaster);
   servers.push(broadcast);
 
   const access = config.authKey === null ? "open ingest" : "auth key required";
@@ -33,7 +36,14 @@ try {
 
   // Without a key the config API stays off: config edits are never unauthenticated.
   if (config.adminKey) {
-    admin = await startAdminServer(config, store, config.adminKey, registry);
+    admin = await startAdminServer(
+      config,
+      store,
+      config.adminKey,
+      registry,
+      observability,
+      broadcaster,
+    );
     console.log(`OBVS config API listening on ${host}:${portOf(admin)}`);
   } else {
     console.log("OBVS config API off (set OBVS_ADMIN_KEY to enable it)");

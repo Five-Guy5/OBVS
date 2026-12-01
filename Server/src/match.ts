@@ -81,6 +81,15 @@ export class Match {
     return this.#connection !== null;
   }
 
+  get eventCount(): number {
+    return this.#events.length;
+  }
+
+  /** Arrival time of the latest event or connection activity, for admin reachability. */
+  get lastActivityAt(): string {
+    return new Date(this.#lastActivityAtMs).toISOString();
+  }
+
   attach(connection: object): boolean {
     if (this.#connection !== null) {
       return false;

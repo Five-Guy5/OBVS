@@ -16,6 +16,7 @@ import {
 import { startHeartbeat, trackLiveness } from "./heartbeat.js";
 import { GROUP_CODE_PATTERN } from "./logon.js";
 import type { Match } from "./match.js";
+import { Observability } from "./observability.js";
 import type { MatchRegistry } from "./registry.js";
 import { seriesIdOf, trackLiveMap, type LiveMap } from "./series.js";
 import { buildSnapshotContent, seriesKey } from "./snapshot.js";
@@ -41,6 +42,7 @@ export interface BroadcasterOptions {
   /** Config for groups with none saved, when no `store` is given. */
   production?: ProductionConfig;
   minPushIntervalMs?: number;
+  observability?: Observability;
 }
 
 interface GroupState {
@@ -64,12 +66,14 @@ export class Broadcaster {
   readonly #groups = new Map<string, GroupState>();
   readonly #channels = new Map<string, Channel>();
   readonly #stopListening: Array<() => void>;
+  readonly observability: Observability;
 
   constructor(registry: MatchRegistry, options: BroadcasterOptions) {
     this.#registry = registry;
     this.#store = options.store ?? new GroupStore(null, options.production ?? DEFAULT_PRODUCTION);
     this.#capabilities = options.capabilities;
     this.#minPushIntervalMs = options.minPushIntervalMs ?? DEFAULT_MIN_PUSH_INTERVAL_MS;
+    this.observability = options.observability ?? new Observability();
     this.#stopListening = [
       registry.onChange((groupCode) => this.#changed(groupCode)),
       this.#store.onChange((groupCode) => this.#stored(groupCode)),
@@ -102,6 +106,20 @@ export class Broadcaster {
       this.#channels.delete(groupCode);
       this.#forgetIfUnused(groupCode);
     }
+  }
+
+  subscriberCount(groupCode: string): number {
+    return this.#channels.get(groupCode)?.subscribers.size ?? 0;
+  }
+
+  subscriberTotal(): number {
+    let total = 0;
+
+    for (const channel of this.#channels.values()) {
+      total += channel.subscribers.size;
+    }
+
+    return total;
   }
 
   /**
@@ -258,12 +276,14 @@ export class Broadcaster {
     const behind = [...channel.subscribers].filter(([, sent]) => sent !== snapshot);
 
     if (behind.length === 0) {
+      this.observability.clearPending(groupCode);
       return;
     }
 
     // Stamped after serializing, so the throttle measures from the actual send.
     const data = JSON.stringify(snapshot);
     channel.lastPushAtMs = Date.now();
+    this.observability.broadcastPushed(groupCode);
 
     for (const [subscriber] of behind) {
       channel.subscribers.set(subscriber, snapshot);
@@ -307,8 +327,13 @@ export function createBroadcaster(
   config: ServerConfig,
   registry: MatchRegistry,
   store: GroupStore,
+  observability?: Observability,
 ): Broadcaster {
-  return new Broadcaster(registry, { store, capabilities: config.capabilities });
+  return new Broadcaster(registry, {
+    store,
+    capabilities: config.capabilities,
+    ...(observability === undefined ? {} : { observability }),
+  });
 }
 
 /** Frontends subscribe with `?groupCode=<code>`; resolves once the port is bound. */
@@ -335,16 +360,25 @@ export function startBroadcastServer(
     server.on("connection", (socket, request) => {
       const ip = remoteIp(request);
       console.log(`[broadcast] connection ${ip}`);
+      broadcaster.observability.log("info", "broadcast.connection", { data: { ip } });
 
       // Attached first: a rejected socket can still error before its close completes.
       socket.on("error", (error) => {
         console.error(`[broadcast] socket error ${ip}: ${error.message}`);
+        broadcaster.observability.log("error", "broadcast.socket", {
+          message: error.message,
+          data: { ip },
+        });
         socket.terminate();
       });
 
       // `clients` already includes this socket.
       if (server.clients.size > maxSubscribers) {
         console.log(`[broadcast] rejected ${ip}: subscriber limit reached`);
+        broadcaster.observability.log("warn", "broadcast.rejected", {
+          message: "Subscriber limit reached",
+          data: { ip },
+        });
         socket.close(TRY_AGAIN_LATER, "Subscriber limit reached");
         return;
       }
@@ -369,23 +403,37 @@ function handleSubscriber(
 
   if (groupCode === null || !GROUP_CODE_PATTERN.test(groupCode)) {
     console.log(`[broadcast] rejected ${ip}: invalid group code`);
+    broadcaster.observability.log("warn", "broadcast.rejected", {
+      message: "Invalid group code",
+      data: { ip },
+    });
     socket.close(POLICY_VIOLATION, "Invalid group code");
     return;
   }
 
-  const subscriber = socketSubscriber(socket, ip, groupCode);
+  const subscriber = socketSubscriber(socket, ip, groupCode, broadcaster.observability);
 
   socket.on("close", () => {
     broadcaster.unsubscribe(groupCode, subscriber);
     console.log(`[broadcast] unsubscribe ${ip} group=${groupCode}`);
+    broadcaster.observability.log("info", "broadcast.unsubscribe", {
+      groupCode,
+      data: { ip },
+    });
   });
 
   console.log(`[broadcast] subscribe ${ip} group=${groupCode}`);
+  broadcaster.observability.log("info", "broadcast.subscribe", { groupCode, data: { ip } });
   broadcaster.subscribe(groupCode, subscriber);
 }
 
 /** Send guard: skip closed sockets and drop subscribers too slow to keep up. */
-export function socketSubscriber(socket: WebSocket, ip: string, groupCode: string): Subscriber {
+export function socketSubscriber(
+  socket: WebSocket,
+  ip: string,
+  groupCode: string,
+  observability = new Observability(),
+): Subscriber {
   return {
     send(data) {
       if (socket.readyState !== WebSocket.OPEN) {
@@ -394,6 +442,7 @@ export function socketSubscriber(socket: WebSocket, ip: string, groupCode: strin
 
       if (socket.bufferedAmount > MAX_BUFFERED_BYTES) {
         console.log(`[broadcast] dropped slow subscriber ${ip} group=${groupCode}`);
+        observability.log("warn", "broadcast.slow-subscriber", { groupCode, data: { ip } });
         socket.terminate();
         return;
       }
@@ -401,6 +450,11 @@ export function socketSubscriber(socket: WebSocket, ip: string, groupCode: strin
       socket.send(data, (error) => {
         if (error) {
           console.error(`[broadcast] send error ${ip} group=${groupCode}: ${error.message}`);
+          observability.log("error", "broadcast.send", {
+            groupCode,
+            message: error.message,
+            data: { ip },
+          });
           socket.terminate();
         }
       });

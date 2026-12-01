@@ -47,6 +47,8 @@ describe("logon request parsing", () => {
     assert.match(reasonFor({ clientVersion: "9.9.9" })!, /Unsupported client version/);
     assert.match(reasonFor({ authKey: "" })!, /Auth key/);
     assert.match(reasonFor({ matchSecret: 42 })!, /Match secret/);
+    assert.match(reasonFor({ clientLog: 42 })!, /Client log/);
+    assert.equal(parseLogonRequest({ ...validRequest, clientLog: "line\n" }).ok, true);
   });
 
   it("rejects non-object input", () => {

@@ -87,6 +87,17 @@ its Series is kept. `DELETE /groups/<code>/series` clears an unused Series, but 
 | `PATCH /groups/<code>/series/maps/<n>` | Correct the nth (1-based) map's winner (`0`, `1`, or `null`) |
 | `POST /groups/<code>/series/reset` | Start a new Series now |
 | `DELETE /groups/<code>/series` | Forget the group's Series entirely; refused while a Match is held |
+| `GET /status` | Live Matches, Observer connectivity, subscribers, event rate, latency, CV state, and recent errors |
+| `GET /logs` | Recent structured logs; optional `level`, `groupCode`, and `limit` filters |
+| `GET /groups/<code>/client-logs` | Download the latest Client log uploaded over that group's ingest socket |
+
+The Server keeps the newest 1000 structured log lines in memory; connection events, errors, and
+event counts are recorded there, and auth keys and Match Secrets are redacted before storage.
+`/status` reports CV as disabled unless the capability advertises it, and reports enabled-but-silent
+CV as unreachable until the pipeline supplies frames/latency. The Client writes bounded JSON Lines
+to `obvs-client.log` under its Electron user-data directory and uploads a redacted snapshot in each
+logon (so failed connections are still diagnosable) and once more when a match ends. A Client log is
+capped at 256 KiB.
 
 ```sh
 # PowerShell
