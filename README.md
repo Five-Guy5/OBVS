@@ -43,15 +43,55 @@ Frontends subscribe to Broadcast on a separate port, `OBVS_BROADCAST_PORT` (defa
 the group code in the query string: `ws://localhost:3001/?groupCode=obvs-demo`. Each subscriber
 gets the full snapshot immediately, then a full snapshot on every change, at most 10 per second.
 Broadcast is read-only and needs no key, and snapshots never carry the auth key or Match Secret.
-`OBVS_HOST` binds both ports. `OBVS_MAX_SUBSCRIBERS` caps open subscriber sockets (default `256`).
+`OBVS_HOST` binds every port. `OBVS_MAX_SUBSCRIBERS` caps open subscriber sockets (default `256`).
 Frontends never need to send anything, so inbound Broadcast frames are capped at 1 KiB, and a
 subscriber more than 4 MiB behind is dropped so it reconnects with a fresh snapshot. Ingest checks
-every payload field Match state reads and drops a malformed event without ending the Match. Both endpoints log one `[ingest]` or
-`[broadcast]` line per connection, logon, subscription, and push, and Ctrl+C shuts down cleanly.
+every payload field Match state reads and drops a malformed event without ending the Match. Each
+endpoint logs one `[ingest]`, `[broadcast]`, or `[admin]` line per connection, logon, subscription,
+push, and request, and Ctrl+C shuts down cleanly.
+
+Each group code's production config and Series are saved as one JSON file under `OBVS_DATA_DIR`
+(default `data`, relative to where the server starts), so both survive Match removal and restarts.
+A finished map is added to the Series automatically. The Client cannot read the winner from GEP,
+so when `match.end` names none the team ahead on rounds wins, and a level score records a draw. A
+Series is decided when a team reaches the wins its format needs (BO1 1, BO3 2, BO5 3) or every map
+has been played, so draws can end a Series level. The next game after a decided Series starts a
+new one, and so does lowering `seriesFormat` below the wins already recorded. Nothing is saved for
+a group until one of its maps ends. If a map result cannot be written (for example a file locked by
+antivirus), it is kept in memory and retried every few seconds. Files that fail validation at
+startup are renamed to `*.corrupt-<time>` and skipped, never deleted.
+
+The config API listens on `OBVS_ADMIN_PORT` (default `3002`) only when `OBVS_ADMIN_KEY` is set;
+every request needs `Authorization: Bearer <OBVS_ADMIN_KEY>`, and five wrong keys from one address
+lock it out for a minute (requests with no key at all are refused but not counted). A saved change
+is pushed to that group's Broadcast subscribers at once. Browser pages may call the API only from
+origins listed in `OBVS_ADMIN_ORIGINS` (comma-separated, such as `http://localhost:5173`); any
+other origin is refused before its key is checked, so a web page cannot lock the admin out. Scripts
+and `curl` send no origin and are unaffected. At most 1000 groups can have saved config. Groups
+without saved config can keep a Series for at most 500 group codes by default; set
+`OBVS_MAX_SERIES_ONLY_GROUPS` to change that. Past the cap, new ones are not saved (their live
+Broadcast still works) and nothing already saved is ever deleted. Configure a group to guarantee
+its Series is kept. `DELETE /groups/<code>/series` clears an unused Series, but is refused with
+`409` while a Match is still held because a later event could re-record its ended map. Use
+`PATCH /groups/<code>/series/maps/<n>` to correct the nth map's winner.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /groups` | List group codes with saved config or Series |
+| `GET /groups/<code>/config` | Read the config in use (the server default until one is saved) |
+| `PUT /groups/<code>/config` | Create or replace the config; `422` lists every validation error |
+| `DELETE /groups/<code>/config` | Remove the saved config, reverting to the default |
+| `GET /groups/<code>/config/export` | Download the config as an import file |
+| `POST /groups/<code>/config/import` | Load an export file, from any group code |
+| `GET /groups/<code>/series` | Read the saved Series |
+| `PATCH /groups/<code>/series/maps/<n>` | Correct the nth (1-based) map's winner (`0`, `1`, or `null`) |
+| `POST /groups/<code>/series/reset` | Start a new Series now |
+| `DELETE /groups/<code>/series` | Forget the group's Series entirely; refused while a Match is held |
 
 ```sh
 # PowerShell
 $env:OBVS_AUTH_KEY = 'change-me'
+$env:OBVS_ADMIN_KEY = 'change-me-too'
 npm run dev -w @obvs/server
 ```
 

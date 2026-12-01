@@ -17,7 +17,9 @@ import { startHeartbeat, trackLiveness } from "./heartbeat.js";
 import { GROUP_CODE_PATTERN } from "./logon.js";
 import type { Match } from "./match.js";
 import type { MatchRegistry } from "./registry.js";
-import { buildSnapshotContent, seriesKey, type SeriesResult } from "./snapshot.js";
+import { seriesIdOf, trackLiveMap, type LiveMap } from "./series.js";
+import { buildSnapshotContent, seriesKey } from "./snapshot.js";
+import { GroupStore } from "./store.js";
 
 const POLICY_VIOLATION = 1008;
 const TRY_AGAIN_LATER = 1013;
@@ -33,13 +35,15 @@ export interface Subscriber {
 }
 
 export interface BroadcasterOptions {
-  production: ProductionConfig;
   capabilities: CapabilityAdvertisement;
+  /** Persisted config and Series; an in-memory store when omitted. */
+  store?: GroupStore;
+  /** Config for groups with none saved, when no `store` is given. */
+  production?: ProductionConfig;
   minPushIntervalMs?: number;
 }
 
 interface GroupState {
-  seriesResults: SeriesResult[];
   last: BroadcastSnapshot | null;
   lastContent: string | null;
 }
@@ -54,17 +58,22 @@ interface Channel {
 /** Turns registry changes into throttled full-snapshot pushes per group code (S.3, ADR-0007). */
 export class Broadcaster {
   readonly #registry: MatchRegistry;
-  readonly #options: BroadcasterOptions;
+  readonly #store: GroupStore;
+  readonly #capabilities: CapabilityAdvertisement;
   readonly #minPushIntervalMs: number;
   readonly #groups = new Map<string, GroupState>();
   readonly #channels = new Map<string, Channel>();
-  readonly #stopListening: () => void;
+  readonly #stopListening: Array<() => void>;
 
   constructor(registry: MatchRegistry, options: BroadcasterOptions) {
     this.#registry = registry;
-    this.#options = options;
+    this.#store = options.store ?? new GroupStore(null, options.production ?? DEFAULT_PRODUCTION);
+    this.#capabilities = options.capabilities;
     this.#minPushIntervalMs = options.minPushIntervalMs ?? DEFAULT_MIN_PUSH_INTERVAL_MS;
-    this.#stopListening = registry.onChange((groupCode) => this.#changed(groupCode));
+    this.#stopListening = [
+      registry.onChange((groupCode) => this.#changed(groupCode)),
+      this.#store.onChange((groupCode) => this.#stored(groupCode)),
+    ];
   }
 
   /** Send the current snapshot at once, then every change until unsubscribed. */
@@ -102,13 +111,15 @@ export class Broadcaster {
   snapshot(groupCode: string): BroadcastSnapshot {
     const match = this.#registry.get(groupCode);
     const group = this.#group(groupCode);
+    const series = this.#store.series(groupCode);
     const content = buildSnapshotContent({
       groupCode,
       match: match === undefined ? null : { matchId: match.matchId, state: match.state },
-      seriesId: `series-${groupCode}`,
-      seriesResults: group.seriesResults,
-      production: this.#options.production,
-      capabilities: this.#options.capabilities,
+      seriesId: seriesIdOf(groupCode, series),
+      seriesResults: series?.maps ?? [],
+      closedSeriesKeys: series?.closedKeys ?? [],
+      production: this.#store.production(groupCode),
+      capabilities: this.#capabilities,
     });
     const serialized = JSON.stringify(content);
 
@@ -132,7 +143,9 @@ export class Broadcaster {
   }
 
   close(): void {
-    this.#stopListening();
+    for (const stop of this.#stopListening) {
+      stop();
+    }
 
     for (const channel of this.#channels.values()) {
       if (channel.timer !== null) clearTimeout(channel.timer);
@@ -146,8 +159,13 @@ export class Broadcaster {
     try {
       const match = this.#registry.get(groupCode);
 
-      if (match?.state.ended) {
-        this.#recordResult(groupCode, match);
+      // A Series that cannot be saved must never stop the live snapshot from updating.
+      if (match !== undefined) {
+        try {
+          this.#trackSeries(groupCode, match);
+        } catch (error) {
+          console.error(`[broadcast] series error group=${groupCode}: ${errorMessage(error)}`);
+        }
       }
 
       if (this.#channels.has(groupCode)) {
@@ -160,39 +178,46 @@ export class Broadcaster {
     }
   }
 
-  /** Upsert by game id, so replays and late events never count a map twice. */
-  #recordResult(groupCode: string, match: Match): void {
-    const results = this.#group(groupCode).seriesResults;
-    const result: SeriesResult = {
-      key: seriesKey(match.matchId, match.state),
-      map: match.state.map ?? "unknown",
-      winningTeamId: match.state.winningTeamId,
-    };
-
-    // A result recorded before match.info is keyed by the Match id; replace it
-    // when the game id arrives instead of adding a second entry for the same map.
-    if (match.state.gameId !== null) {
-      const provisional = results.findIndex((entry) => entry.key === match.matchId);
-      if (provisional !== -1) {
-        results.splice(provisional, 1);
-      }
+  /** A saved config or Series change, from an admin edit or a recorded map. */
+  #stored(groupCode: string): void {
+    try {
+      this.#schedule(groupCode);
+    } catch (error) {
+      console.error(`[broadcast] store change error group=${groupCode}: ${errorMessage(error)}`);
     }
+  }
 
-    const index = results.findIndex((entry) => entry.key === result.key);
-    const current = index === -1 ? undefined : results[index];
+  /** Fold the live Match into the group's persisted Series (S.4, ADR-0009). */
+  #trackSeries(groupCode: string, match: Match): void {
+    const { state } = match;
+    const live: LiveMap = {
+      key: seriesKey(match.matchId, state),
+      provisionalKey: match.matchId,
+      map: state.map,
+      running: state.running,
+      ended: state.ended,
+      winningTeamId: state.winningTeamId,
+    };
+    const format = this.#store.production(groupCode).seriesFormat;
+    const before = this.#store.series(groupCode);
+    const saved = this.#store.updateSeries(groupCode, (current) =>
+      trackLiveMap(current, live, format, new Date().toISOString()),
+    );
 
-    if (current?.map === result.map && current.winningTeamId === result.winningTeamId) {
+    if (!saved) {
       return;
     }
 
-    if (index === -1) {
-      results.push(result);
-    } else {
-      results[index] = result;
+    const after = this.#store.series(groupCode);
+
+    if (after !== null && after.number !== before?.number) {
+      console.log(`[broadcast] series started group=${groupCode} number=${after.number}`);
     }
 
-    const winner = result.winningTeamId ?? "draw";
-    console.log(`[broadcast] series result group=${groupCode} map=${result.map} winner=${winner}`);
+    if (live.ended) {
+      const winner = live.winningTeamId ?? "draw";
+      console.log(`[broadcast] series result group=${groupCode} map=${live.map} winner=${winner}`);
+    }
   }
 
   /** Leading push when idle, otherwise one trailing push that carries every change since. */
@@ -253,7 +278,7 @@ export class Broadcaster {
     let group = this.#groups.get(groupCode);
 
     if (group === undefined) {
-      group = { seriesResults: [], last: null, lastContent: null };
+      group = { last: null, lastContent: null };
       this.#groups.set(groupCode, group);
     }
 
@@ -261,7 +286,7 @@ export class Broadcaster {
   }
 
   /**
-   * Keep a group's sequence while its Match lives and its series once a map is recorded;
+   * Keep a group's sequence while its Match lives or it has saved config or Series;
    * drop anything else so subscribing to random group codes cannot grow memory.
    */
   #forgetIfUnused(groupCode: string): void {
@@ -269,7 +294,7 @@ export class Broadcaster {
 
     if (
       group !== undefined &&
-      group.seriesResults.length === 0 &&
+      !this.#store.has(groupCode) &&
       !this.#channels.has(groupCode) &&
       this.#registry.get(groupCode) === undefined
     ) {
@@ -278,11 +303,12 @@ export class Broadcaster {
   }
 }
 
-export function createBroadcaster(config: ServerConfig, registry: MatchRegistry): Broadcaster {
-  return new Broadcaster(registry, {
-    production: config.production ?? DEFAULT_PRODUCTION,
-    capabilities: config.capabilities,
-  });
+export function createBroadcaster(
+  config: ServerConfig,
+  registry: MatchRegistry,
+  store: GroupStore,
+): Broadcaster {
+  return new Broadcaster(registry, { store, capabilities: config.capabilities });
 }
 
 /** Frontends subscribe with `?groupCode=<code>`; resolves once the port is bound. */

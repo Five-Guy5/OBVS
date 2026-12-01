@@ -15,8 +15,18 @@ export interface ServerConfig {
   broadcastPort?: number;
   /** Broadcast is read-only and unauthenticated, so cap open subscriber sockets. */
   maxSubscribers?: number;
-  /** Carried in every snapshot; admin editing replaces this default later (S.5.1). */
+  /** Series kept for groups without saved config; bounds open-ingest storage. */
+  maxSeriesOnlyGroups?: number;
+  /** Snapshot config for any group without a saved one (S.5.1). */
   production?: ProductionConfig;
+  /** Where group config and Series are saved; null keeps them in memory only. */
+  dataDir?: string | null;
+  /** Config API port, separate from ingest and Broadcast. */
+  adminPort?: number;
+  /** Bearer key for the config API; null leaves the API switched off. */
+  adminKey?: string | null;
+  /** Browser origins allowed to call the config API, such as the admin page's own. */
+  adminOrigins?: string[];
 }
 
 /** GEP is the base source; CV stays off until the CV pipeline lands (ADR-0008). */
@@ -29,7 +39,7 @@ export const DEFAULT_CAPABILITIES: CapabilityAdvertisement = {
   fields: {},
 };
 
-/** Neutral placeholders until an admin edits the production config. */
+/** Neutral placeholders for any group an admin has not configured. */
 export const DEFAULT_PRODUCTION: ProductionConfig = {
   tournament: { name: "OBVS", logoUrl: null, backdropUrl: null },
   teams: [
@@ -47,6 +57,9 @@ export const DEFAULT_PRODUCTION: ProductionConfig = {
 const DEFAULT_PORT = 3000;
 export const DEFAULT_BROADCAST_PORT = 3001;
 export const DEFAULT_MAX_SUBSCRIBERS = 256;
+export const DEFAULT_MAX_SERIES_ONLY_GROUPS = 500;
+export const DEFAULT_ADMIN_PORT = 3002;
+export const DEFAULT_DATA_DIR = "data";
 export const DEFAULT_MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_IDLE_TIMEOUT_MS = 10 * 60_000;
 
@@ -85,8 +98,36 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     throw new Error("OBVS_MAX_SUBSCRIBERS must be a positive integer.");
   }
 
+  const maxSeriesOnlyGroups = env.OBVS_MAX_SERIES_ONLY_GROUPS === undefined
+    ? DEFAULT_MAX_SERIES_ONLY_GROUPS
+    : Number(env.OBVS_MAX_SERIES_ONLY_GROUPS);
+  if (!Number.isInteger(maxSeriesOnlyGroups) || maxSeriesOnlyGroups <= 0) {
+    throw new Error("OBVS_MAX_SERIES_ONLY_GROUPS must be a positive integer.");
+  }
+
+  const adminPort = env.OBVS_ADMIN_PORT === undefined
+    ? DEFAULT_ADMIN_PORT
+    : Number(env.OBVS_ADMIN_PORT);
+  if (!Number.isInteger(adminPort) || adminPort < 0 || adminPort > 65535) {
+    throw new Error("OBVS_ADMIN_PORT must be an integer from 0 to 65535.");
+  }
+
   // A blank key is treated as unset so an empty variable never locks every Observer out.
   const authKey = env.OBVS_AUTH_KEY || null;
+  // Likewise blank means unset, which keeps the config API off rather than open.
+  const adminKey = env.OBVS_ADMIN_KEY || null;
+  const adminOrigins = (env.OBVS_ADMIN_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+  for (const origin of adminOrigins) {
+    if (!isOrigin(origin)) {
+      throw new Error(
+        `OBVS_ADMIN_ORIGINS entries must look like https://admin.example.com, not "${origin}".`,
+      );
+    }
+  }
 
   return {
     host: env.OBVS_HOST?.trim() || "127.0.0.1",
@@ -97,6 +138,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     idleTimeoutMs,
     broadcastPort,
     maxSubscribers,
+    maxSeriesOnlyGroups,
     production: DEFAULT_PRODUCTION,
+    dataDir: env.OBVS_DATA_DIR?.trim() || DEFAULT_DATA_DIR,
+    adminPort,
+    adminKey,
+    adminOrigins,
   };
+}
+
+/** A bare http(s) origin: scheme, host, and optional port, with no path or trailing slash. */
+function isOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.origin === value;
+  } catch {
+    return false;
+  }
 }

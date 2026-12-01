@@ -1,0 +1,184 @@
+import type { SeriesFormat, SeriesState, TeamId } from "@obvs/protocol";
+
+import type { SeriesResult } from "./snapshot.js";
+
+/** One finished map. A null winner records a draw. */
+export interface SeriesMapResult extends SeriesResult {
+  endedAt: string;
+}
+
+/** Persisted per group code; outlives every Match it records (S.4, ADR-0009). */
+export interface SeriesRecord {
+  /** 1 for a group's first series; each rollover or reset adds one. */
+  number: number;
+  startedAt: string;
+  maps: SeriesMapResult[];
+  /** Maps from earlier series, so a Match still held after a reset is never counted again. */
+  closedKeys: string[];
+}
+
+/** What the series needs to know about the group's live Match. */
+export interface LiveMap {
+  key: string;
+  /** Results recorded before match.info are keyed by this until the game id arrives. */
+  provisionalKey: string;
+  map: string | null;
+  running: boolean;
+  ended: boolean;
+  winningTeamId: TeamId | null;
+}
+
+const WINS_NEEDED: Record<SeriesFormat, number> = { BO1: 1, BO3: 2, BO5: 3 };
+const MAPS_IN_FORMAT: Record<SeriesFormat, number> = { BO1: 1, BO3: 3, BO5: 5 };
+/** Enough to cover any Match still held from earlier series; older keys can never recur. */
+const MAX_CLOSED_KEYS = 50;
+
+/** Keeps the first series' id equal to the id shown before any map was played. */
+export function seriesIdOf(groupCode: string, record: SeriesRecord | null): string {
+  const number = record?.number ?? 1;
+  return number === 1 ? `series-${groupCode}` : `series-${groupCode}-${number}`;
+}
+
+export function newSeries(previous: SeriesRecord | null, now: string): SeriesRecord {
+  const closedKeys = previous === null
+    ? []
+    : [...previous.closedKeys, ...previous.maps.map((map) => map.key)].slice(-MAX_CLOSED_KEYS);
+
+  return { number: (previous?.number ?? 0) + 1, startedAt: now, maps: [], closedKeys };
+}
+
+export function seriesWins(maps: readonly SeriesResult[]): [number, number] {
+  const wins: [number, number] = [0, 0];
+
+  for (const { winningTeamId } of maps) {
+    if (winningTeamId !== null) {
+      wins[winningTeamId] += 1;
+    }
+  }
+
+  return wins;
+}
+
+/**
+ * Correct one recorded map. Its key is closed so a Match still held on that map
+ * cannot overwrite the edit on its next event.
+ */
+export function editMapWinner(
+  record: SeriesRecord,
+  index: number,
+  winningTeamId: TeamId | null,
+): SeriesRecord | null {
+  const map = record.maps[index];
+
+  if (map === undefined) {
+    return null;
+  }
+
+  if (map.winningTeamId === winningTeamId) {
+    return record;
+  }
+
+  return {
+    ...record,
+    maps: record.maps.map((entry, entryIndex) =>
+      entryIndex === index ? { ...entry, winningTeamId } : entry,
+    ),
+    closedKeys: [...record.closedKeys, map.key].slice(-MAX_CLOSED_KEYS),
+  };
+}
+
+/**
+ * Decided once a team has the wins the format needs, or once every map has been
+ * played; a series that ends level after draws is decided with no winner.
+ */
+export function isDecided(maps: readonly SeriesResult[], format: SeriesFormat): boolean {
+  return (
+    Math.max(...seriesWins(maps)) >= WINS_NEEDED[format] || maps.length >= MAPS_IN_FORMAT[format]
+  );
+}
+
+/**
+ * Fold the live Match into the series. Pure: returns `record` itself when nothing
+ * changed, so callers persist only real changes.
+ */
+export function trackLiveMap(
+  record: SeriesRecord | null,
+  live: LiveMap,
+  format: SeriesFormat,
+  now: string,
+): SeriesRecord | null {
+  if (!live.running && !live.ended) {
+    return record;
+  }
+
+  // A map from an earlier series, still held by its Match after a reset or rollover.
+  if (record?.closedKeys.includes(live.key)) {
+    return record;
+  }
+
+  // Nothing is saved until a map ends, so group codes that never finish a map leave no record.
+  if (record === null && !live.ended) {
+    return null;
+  }
+
+  let next = record ?? newSeries(null, now);
+
+  // A result recorded before match.info is keyed by the Match id; replace it
+  // when the game id arrives instead of adding a second entry for the same map.
+  const hasProvisional = next.maps.some((map) => map.key === live.provisionalKey);
+
+  if (live.key !== live.provisionalKey && hasProvisional) {
+    next = { ...next, maps: next.maps.filter((map) => map.key !== live.provisionalKey) };
+  }
+
+  const recorded = next.maps.find((map) => map.key === live.key);
+
+  // A new game after a decided series opens the next series.
+  if (recorded === undefined && isDecided(next.maps, format)) {
+    next = newSeries(next, now);
+  }
+
+  if (live.ended) {
+    const result: SeriesMapResult = {
+      key: live.key,
+      map: live.map ?? "unknown",
+      winningTeamId: live.winningTeamId,
+      endedAt: recorded?.endedAt ?? now,
+    };
+
+    if (recorded?.map !== result.map || recorded.winningTeamId !== result.winningTeamId) {
+      next = {
+        ...next,
+        maps: recorded === undefined
+          ? [...next.maps, result]
+          : next.maps.map((map) => (map.key === live.key ? result : map)),
+      };
+    }
+  }
+
+  return next;
+}
+
+/** The snapshot view; the live map shows as undecided until its Match ends. */
+export function seriesState(
+  seriesId: string,
+  results: readonly SeriesResult[],
+  format: SeriesFormat,
+  live: { key: string; map: string | null } | null,
+  closedKeys: readonly string[] = [],
+): SeriesState {
+  const maps = results.map(({ map, winningTeamId }) => ({ map, winningTeamId }));
+  const liveKey = live?.key;
+  const liveRecorded = results.some((result) => result.key === liveKey);
+
+  if (live !== null && live.map !== null && !liveRecorded && !closedKeys.includes(live.key)) {
+    maps.push({ map: live.map, winningTeamId: null });
+  }
+
+  return {
+    seriesId,
+    wins: seriesWins(results),
+    maps,
+    decided: isDecided(results, format),
+  };
+}

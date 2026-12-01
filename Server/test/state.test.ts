@@ -131,6 +131,25 @@ describe("applyEvent round tracking", () => {
     assert.equal(state.map, "/Game/Maps/Haven/Haven");
   });
 
+  it("takes the map winner from the final score when match.end has none", () => {
+    const won = replay([
+      event("c1", "score", "2026-01-01T00:00:01Z", { rounds: [13, 7] }),
+      event("end", "match.end", "2026-01-01T00:00:02Z", { winningTeamId: null }),
+    ]);
+    const drawn = replay([
+      event("c1", "score", "2026-01-01T00:00:01Z", { rounds: [12, 12] }),
+      event("end", "match.end", "2026-01-01T00:00:02Z", { winningTeamId: null }),
+    ]);
+    const named = replay([
+      event("c1", "score", "2026-01-01T00:00:01Z", { rounds: [13, 7] }),
+      event("end", "match.end", "2026-01-01T00:00:02Z", { winningTeamId: 1 }),
+    ]);
+
+    assert.equal(won.winningTeamId, 0);
+    assert.equal(drawn.winningTeamId, null);
+    assert.equal(named.winningTeamId, 1);
+  });
+
   it("records a manual spike plant with the manual source", () => {
     const state = replay([
       event("m1", "manual", "2026-01-01T00:00:01Z", { action: "spike_planted" }),

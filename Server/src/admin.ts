@@ -1,0 +1,409 @@
+import {
+  createServer,
+  type IncomingMessage,
+  type OutgoingHttpHeaders,
+  type Server,
+  type ServerResponse,
+} from "node:http";
+
+import type { TeamId } from "@obvs/protocol";
+
+import { DEFAULT_ADMIN_PORT, type ServerConfig } from "./config.js";
+import { LogonLimiter } from "./ingest.js";
+import { constantTimeEqual, GROUP_CODE_PATTERN } from "./logon.js";
+import {
+  exportProduction,
+  parseProductionConfig,
+  parseProductionExport,
+  type ProductionParseResult,
+} from "./production.js";
+import type { MatchRegistry } from "./registry.js";
+import { editMapWinner, seriesIdOf, seriesState } from "./series.js";
+import { StoreFullError, type GroupStore } from "./store.js";
+
+const MAX_BODY_BYTES = 256 * 1024;
+const HEADERS_TIMEOUT_MS = 5_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+const GROUP_ROUTE =
+  /^\/groups\/([^/]+)\/(config|config\/export|config\/import|series|series\/reset)$/;
+const SERIES_MAP_ROUTE = /^\/groups\/([^/]+)\/series\/maps\/([1-9]\d*)$/;
+
+
+interface Reply {
+  status: number;
+  body?: unknown;
+  headers?: OutgoingHttpHeaders;
+}
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly details?: string[],
+    readonly headers?: OutgoingHttpHeaders,
+  ) {
+    super(message);
+  }
+}
+
+/** Authenticated per-group config CRUD, JSON import/export, and Series reset (S.5.1). */
+export function startAdminServer(
+  config: ServerConfig,
+  store: GroupStore,
+  adminKey: string,
+  registry: MatchRegistry,
+): Promise<Server> {
+  return new Promise((resolve, reject) => {
+    const limiter = new LogonLimiter();
+    const allowedOrigins = config.adminOrigins ?? [];
+    const server = createServer((request, response) => {
+      void handleRequest(request, response, store, adminKey, limiter, allowedOrigins, registry);
+    });
+
+    server.headersTimeout = HEADERS_TIMEOUT_MS;
+    server.requestTimeout = REQUEST_TIMEOUT_MS;
+    server.once("error", reject);
+    server.listen(config.adminPort ?? DEFAULT_ADMIN_PORT, config.host ?? "127.0.0.1", () => {
+      server.off("error", reject);
+      server.on("error", (error) => {
+        console.error(`[admin] server error: ${error.message}`);
+      });
+      resolve(server);
+    });
+  });
+}
+
+async function handleRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  store: GroupStore,
+  adminKey: string,
+  limiter: LogonLimiter,
+  allowedOrigins: readonly string[],
+  registry: MatchRegistry,
+): Promise<void> {
+  const ip = request.socket.remoteAddress ?? "unknown";
+  const method = request.method ?? "GET";
+  const path = pathOf(request);
+  const auth = authenticate(request, adminKey);
+  const { origin } = request.headers;
+  const originAllowed = origin === undefined || allowedOrigins.includes(origin);
+  let reply: Reply;
+
+  try {
+    // Browsers always send Origin. Refusing unlisted ones before the key is checked means a
+    // web page the admin visits can neither use the API nor spend the wrong-key allowance.
+    if (!originAllowed) {
+      throw new HttpError(403, "This origin may not use the config API.");
+    } else if (method === "OPTIONS") {
+      reply = {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Methods": "GET, PUT, POST, PATCH, DELETE, OPTIONS",
+          "Access-Control-Allow-Headers": "Authorization, Content-Type",
+          "Access-Control-Max-Age": "600",
+        },
+      };
+    } else if (!limiter.allow(ip)) {
+      throw new HttpError(429, "Too many failed admin key attempts. Try again in a minute.");
+    } else if (auth !== "ok") {
+      // Only a wrong key counts: any local web page can send keyless requests to loopback,
+      // and counting those would let it lock the admin out.
+      if (auth === "wrong") {
+        limiter.fail(ip);
+      }
+      throw new HttpError(401, "Missing or wrong admin key.", undefined, {
+        "WWW-Authenticate": "Bearer",
+      });
+    } else {
+      limiter.reset(ip);
+      reply = await route(method, path, request, store, registry);
+    }
+  } catch (error) {
+    if (error instanceof HttpError) {
+      const body = error.details === undefined
+        ? { error: error.message }
+        : { error: error.message, details: error.details };
+      reply = { status: error.status, body, ...(error.headers ? { headers: error.headers } : {}) };
+    } else if (error instanceof StoreFullError) {
+      reply = { status: 507, body: { error: error.message } };
+    } else {
+      console.error(`[admin] request error ${method} ${path}: ${errorMessage(error)}`);
+      reply = { status: 500, body: { error: "The server could not complete the request." } };
+    }
+  }
+
+  const cors: OutgoingHttpHeaders = origin !== undefined && originAllowed
+    ? {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Expose-Headers": "Content-Disposition",
+      }
+    : {};
+
+  send(response, { ...reply, headers: { Vary: "Origin", ...cors, ...reply.headers } });
+  console.log(`[admin] request ${ip} ${method} ${path} status=${reply.status}`);
+}
+
+async function route(
+  method: string,
+  path: string,
+  request: IncomingMessage,
+  store: GroupStore,
+  registry: MatchRegistry,
+): Promise<Reply> {
+  if (path === "/groups") {
+    allowMethods(method, ["GET"]);
+    return { status: 200, body: { groups: store.groups() } };
+  }
+
+  const mapMatch = SERIES_MAP_ROUTE.exec(path);
+
+  if (mapMatch !== null) {
+    const groupCode = mapMatch[1]!;
+    const index = Number(mapMatch[2]) - 1;
+
+    if (!GROUP_CODE_PATTERN.test(groupCode)) {
+      throw new HttpError(400, "Group code must be 1-64 letters, digits, hyphens, or underscores.");
+    }
+
+    allowMethods(method, ["PATCH"]);
+    const winningTeamId = parseWinningTeamId(await readJson(request));
+    const series = store.series(groupCode);
+
+    if (series === null || series.maps[index] === undefined) {
+      throw new HttpError(404, "No saved map result at that position.");
+    }
+
+    store.updateSeries(groupCode, (current) =>
+      current === null ? null : (editMapWinner(current, index, winningTeamId) ?? current),
+    );
+
+    return { status: 200, body: seriesView(store, groupCode) };
+  }
+
+  const match = GROUP_ROUTE.exec(path);
+
+  if (match === null) {
+    throw new HttpError(404, "No such endpoint.");
+  }
+
+  // Group codes never need percent-encoding, so an encoded path fails the pattern below.
+  const groupCode = match[1]!;
+  const resource = match[2]!;
+
+  if (!GROUP_CODE_PATTERN.test(groupCode)) {
+    throw new HttpError(400, "Group code must be 1-64 letters, digits, hyphens, or underscores.");
+  }
+
+  switch (resource) {
+    case "config":
+      allowMethods(method, ["GET", "PUT", "DELETE"]);
+
+      if (method === "GET") {
+        return { status: 200, body: configView(store, groupCode) };
+      }
+
+      if (method === "PUT") {
+        return saveConfig(store, groupCode, parseProductionConfig(await readJson(request)));
+      }
+
+      if (!store.deleteProduction(groupCode)) {
+        throw new HttpError(404, "No saved config for this group code.");
+      }
+
+      return { status: 204 };
+
+    case "config/export":
+      allowMethods(method, ["GET"]);
+      return {
+        status: 200,
+        body: exportProduction(groupCode, store.production(groupCode)),
+        headers: {
+          "Content-Disposition": `attachment; filename="obvs-config-${groupCode}.json"`,
+        },
+      };
+
+    case "config/import":
+      allowMethods(method, ["POST"]);
+      return saveConfig(store, groupCode, parseProductionExport(await readJson(request)));
+
+    case "series":
+      allowMethods(method, ["GET", "DELETE"]);
+
+      if (method === "GET") {
+        return { status: 200, body: seriesView(store, groupCode) };
+      }
+
+      // A held Match can record its ended map again on the next event, resurrecting the Series.
+      if (registry.get(groupCode) !== undefined) {
+        throw new HttpError(
+          409,
+          "Cannot delete a Series while a Match is held for this group. " +
+            "Reset it now, or delete it after Match removal.",
+        );
+      }
+
+      if (!store.deleteSeries(groupCode)) {
+        throw new HttpError(404, "No saved Series for this group code.");
+      }
+
+      return { status: 204 };
+
+    default:
+      allowMethods(method, ["POST"]);
+      store.resetSeries(groupCode);
+      return { status: 200, body: seriesView(store, groupCode) };
+  }
+}
+
+function parseWinningTeamId(body: unknown): TeamId | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new HttpError(422, "Send a JSON object with a winningTeamId.");
+  }
+
+  const { winningTeamId } = body as Record<string, unknown>;
+
+  if (winningTeamId === null || winningTeamId === 0 || winningTeamId === 1) {
+    return winningTeamId;
+  }
+
+  throw new HttpError(422, "winningTeamId must be 0, 1, or null.");
+}
+
+function saveConfig(
+  store: GroupStore,
+  groupCode: string,
+  parsed: ProductionParseResult,
+): Reply {
+  if (!parsed.ok) {
+    throw new HttpError(422, "The production config is invalid.", parsed.errors);
+  }
+
+  const outcome = store.setProduction(groupCode, parsed.production);
+  return { status: outcome === "created" ? 201 : 200, body: configView(store, groupCode) };
+}
+
+function configView(store: GroupStore, groupCode: string) {
+  const saved = store.config(groupCode);
+
+  return {
+    groupCode,
+    stored: saved !== null,
+    updatedAt: saved?.updatedAt ?? null,
+    production: store.production(groupCode),
+  };
+}
+
+/** The saved Series only; the live map is in every Broadcast snapshot. */
+function seriesView(store: GroupStore, groupCode: string) {
+  const series = store.series(groupCode);
+  const seriesFormat = store.production(groupCode).seriesFormat;
+  const maps = series?.maps ?? [];
+  const seriesId = seriesIdOf(groupCode, series);
+  const { wins, decided } = seriesState(seriesId, maps, seriesFormat, null);
+
+  return {
+    groupCode,
+    seriesFormat,
+    seriesId,
+    number: series?.number ?? 1,
+    startedAt: series?.startedAt ?? null,
+    wins,
+    decided,
+    maps: maps.map(({ map, winningTeamId, endedAt }) => ({ map, winningTeamId, endedAt })),
+  };
+}
+
+function allowMethods(method: string, allowed: readonly string[]): void {
+  if (!allowed.includes(method)) {
+    throw new HttpError(405, `Use ${allowed.join(" or ")} here.`, undefined, {
+      Allow: allowed.join(", "),
+    });
+  }
+}
+
+/** Auth schemes are case-insensitive (RFC 7235); the key itself is compared exactly. */
+function authenticate(request: IncomingMessage, adminKey: string): "ok" | "missing" | "wrong" {
+  const header = request.headers.authorization;
+
+  if (header === undefined) {
+    return "missing";
+  }
+
+  const [scheme, key] = header.split(" ");
+
+  return scheme?.toLowerCase() === "bearer" && key !== undefined && constantTimeEqual(adminKey, key)
+    ? "ok"
+    : "wrong";
+}
+
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  if (!/^application\/json\b/i.test(request.headers["content-type"] ?? "")) {
+    throw new HttpError(415, "Send the body as application/json.");
+  }
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+
+  try {
+    for await (const chunk of request as AsyncIterable<Buffer>) {
+      size += chunk.length;
+
+      if (size > MAX_BODY_BYTES) {
+        const limit = `${MAX_BODY_BYTES / 1024} KiB`;
+        throw new HttpError(413, `The body must be at most ${limit}.`, undefined, {
+          Connection: "close",
+        });
+      }
+
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    if (error instanceof HttpError) {
+      throw error;
+    }
+
+    // The client went away mid-upload; that is its problem, not a server error.
+    throw new HttpError(400, "The request body was cut off.");
+  }
+
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new HttpError(400, "The body is not valid JSON.");
+  }
+}
+
+function send(response: ServerResponse, reply: Reply): void {
+  if (response.headersSent) {
+    return;
+  }
+
+  const headers: OutgoingHttpHeaders = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    ...reply.headers,
+  };
+
+  if (reply.body === undefined) {
+    response.writeHead(reply.status, headers).end();
+    return;
+  }
+
+  response
+    .writeHead(reply.status, { ...headers, "Content-Type": "application/json; charset=utf-8" })
+    .end(JSON.stringify(reply.body, null, 2));
+}
+
+/** A malformed request target must not throw; it simply matches no route. */
+function pathOf(request: IncomingMessage): string {
+  try {
+    return new URL(request.url ?? "/", "http://localhost").pathname;
+  } catch {
+    return "/";
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

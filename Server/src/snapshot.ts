@@ -14,6 +14,7 @@ import {
   type TeamSnapshot,
 } from "@obvs/protocol";
 
+import { seriesState } from "./series.js";
 import type { MatchState, PlayerState } from "./state.js";
 
 export interface SeriesResult {
@@ -30,6 +31,8 @@ export interface SnapshotInput {
   seriesId: string;
   /** Finished Matches, oldest first; survives Match removal (S.4, ADR-0009). */
   seriesResults: readonly SeriesResult[];
+  /** Maps from earlier series; a live Match still on one of them is not shown. */
+  closedSeriesKeys?: readonly string[];
   production: ProductionConfig;
   capabilities: CapabilityAdvertisement;
 }
@@ -39,8 +42,6 @@ export type SnapshotContent = Omit<BroadcastSnapshot, "sequence" | "generatedAt"
 
 // Standard-mode values; other modes get their own entry once their GEP mode names are confirmed.
 const DEFAULT_THRESHOLDS: MatchThresholds = { switchAfterRound: 12, overtimeFromRound: 25 };
-
-const WINS_NEEDED: Record<SeriesFormat, number> = { BO1: 1, BO3: 2, BO5: 3 };
 
 const TEAM_SIZE = 5;
 
@@ -209,30 +210,17 @@ function placeholderPlayer(): PlayerSnapshot {
 }
 
 function buildSeries(input: SnapshotInput, format: SeriesFormat): SeriesState {
-  const maps = input.seriesResults.map(({ map, winningTeamId }) => ({ map, winningTeamId }));
   const live = input.match;
-  const liveKey = live === null ? null : seriesKey(live.matchId, live.state);
-  const liveRecorded = input.seriesResults.some((result) => result.key === liveKey);
 
-  // The map being played shows as undecided until its Match ends.
-  if (live !== null && !liveRecorded && live.state.map !== null) {
-    maps.push({ map: live.state.map, winningTeamId: null });
-  }
-
-  const wins: [number, number] = [0, 0];
-
-  for (const { winningTeamId } of maps) {
-    if (winningTeamId !== null) {
-      wins[winningTeamId] += 1;
-    }
-  }
-
-  return {
-    seriesId: input.seriesId,
-    wins,
-    maps,
-    decided: Math.max(...wins) >= WINS_NEEDED[format],
-  };
+  return seriesState(
+    input.seriesId,
+    input.seriesResults,
+    format,
+    live === null
+      ? null
+      : { key: seriesKey(live.matchId, live.state), map: live.state.map },
+    input.closedSeriesKeys,
+  );
 }
 
 /** Admin-entered URLs may embed basic-auth credentials; never broadcast them. */

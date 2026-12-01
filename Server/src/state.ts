@@ -253,7 +253,8 @@ export function applyEvent(state: MatchState, event: IngestEvent): MatchState {
         ...state,
         running: false,
         ended: true,
-        winningTeamId: event.payload.winningTeamId,
+        // GEP gives the Client no winner, so it sends null (C.1); the final score decides it.
+        winningTeamId: event.payload.winningTeamId ?? scoreLeader(state.roundsWon),
       };
 
     // Screen toggles, raw GEP, and frames carry nothing the snapshot shows yet.
@@ -282,6 +283,15 @@ function emptyPlayer(puuid: string, teamId: TeamId): PlayerState {
     spikeCarrier: null,
     availability: {},
   };
+}
+
+/** The team ahead on rounds; null for a level score, which records a draw. */
+function scoreLeader([zero, one]: [number, number]): TeamId | null {
+  if (zero === one) {
+    return null;
+  }
+
+  return zero > one ? 0 : 1;
 }
 
 /** A round result is recorded only when exactly one team's score rises by one. */
