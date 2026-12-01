@@ -152,7 +152,7 @@ describe("group store", () => {
     assert.equal(store.config("group_1"), null);
   });
 
-  it("caps how many group codes it stores", () => {
+  it("caps how many groups an admin can configure", () => {
     const store = new GroupStore(null, DEFAULT_PRODUCTION);
 
     for (let index = 0; index < 1000; index += 1) {
@@ -161,6 +161,27 @@ describe("group store", () => {
 
     assert.throws(() => store.setProduction("one_more", production, NOW), StoreFullError);
     assert.equal(store.setProduction("group_0", DEFAULT_PRODUCTION, NOW), "updated");
+  });
+
+  it("evicts the oldest Series-only group so ingest never blocks admin config", () => {
+    const store = new GroupStore(dataDir, DEFAULT_PRODUCTION);
+    const series = (key: string) => ({
+      number: 1,
+      startedAt: NOW,
+      maps: [{ key, map: "Haven", winningTeamId: 0 as const, endedAt: NOW }],
+      closedKeys: [],
+    });
+
+    // Anyone can create these through open ingest by ending a map under a new group code.
+    for (let index = 0; index < 501; index += 1) {
+      store.updateSeries(`junk_${index}`, () => series(`g${index}`));
+    }
+
+    assert.equal(store.has("junk_0"), false);
+    assert.equal(store.has("junk_1"), true);
+    assert.equal(store.has("junk_500"), true);
+    assert.equal(groupFiles().includes(fileNameOf("junk_0")), false);
+    assert.equal(store.setProduction("real_group", production, NOW), "created");
   });
 
   it("tells listeners about every saved change", () => {
@@ -224,12 +245,14 @@ describe("group store", () => {
   });
 
   it("keeps pushing live snapshots when the Series cannot be saved", async () => {
-    const registry = new MatchRegistry();
-    const store = new GroupStore(null, DEFAULT_PRODUCTION);
-
-    for (let index = 0; index < 1000; index += 1) {
-      store.setProduction(`filler_${index}`, production, NOW);
+    class FailingStore extends GroupStore {
+      override updateSeries(): boolean {
+        throw new Error("disk unavailable");
+      }
     }
+
+    const registry = new MatchRegistry();
+    const store = new FailingStore(null, DEFAULT_PRODUCTION);
 
     const broadcaster = new Broadcaster(registry, { store, capabilities: DEFAULT_CAPABILITIES });
     const received: BroadcastSnapshot[] = [];
@@ -248,7 +271,7 @@ describe("group store", () => {
     }
     await waitFor(() => received.at(-1)?.match?.map === "/Game/Maps/Haven/Haven");
 
-    // match.end alone: the Series save fails on the full store, and the push must still go out.
+    // match.end alone: the Series save fails, and the push must still go out.
     claim.match.append(ingestSequence.at(-1)!);
     const ended = () => received.at(-1)?.match?.running === false;
     await waitFor(ended);

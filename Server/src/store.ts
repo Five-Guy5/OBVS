@@ -30,7 +30,7 @@ export interface GroupSummary {
 
 export type ChangeListener = (groupCode: string) => void;
 
-/** Raised when a new group would exceed the record cap; existing groups still save. */
+/** Raised when one more admin-configured group would pass its cap; existing ones still save. */
 export class StoreFullError extends Error {}
 
 interface GroupRecord {
@@ -40,8 +40,12 @@ interface GroupRecord {
 }
 
 const FILE_VERSION = 1;
-/** Open ingest lets anyone create group codes, so bound what reaches disk. */
-const MAX_GROUPS = 1000;
+/**
+ * Open ingest lets anyone create group codes, so Series-only groups get their own cap and
+ * the oldest is evicted, keeping them from ever crowding out admin-configured groups.
+ */
+const MAX_CONFIGURED_GROUPS = 1000;
+const MAX_SERIES_ONLY_GROUPS = 500;
 const SAVE_RETRY_MS = 5_000;
 const RENAME_ATTEMPTS = 5;
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -191,9 +195,17 @@ export class GroupStore {
   #commit(record: GroupRecord, onWriteFailure: "throw" | "retry"): void {
     const { groupCode } = record;
     const empty = record.config === null && record.series === null;
+    const current = this.#records.get(groupCode);
 
-    if (!this.#records.has(groupCode) && this.#records.size >= MAX_GROUPS && !empty) {
-      throw new StoreFullError(`Cannot store more than ${MAX_GROUPS} group codes.`);
+    const addsConfig = record.config !== null && !current?.config;
+
+    if (addsConfig && this.#count(true) >= MAX_CONFIGURED_GROUPS) {
+      const limit = MAX_CONFIGURED_GROUPS;
+      throw new StoreFullError(`Cannot store config for more than ${limit} groups.`);
+    }
+
+    if (!empty && current === undefined && this.#count(false) >= MAX_SERIES_ONLY_GROUPS) {
+      this.#evictOldestSeriesOnly();
     }
 
     try {
@@ -209,12 +221,50 @@ export class GroupStore {
       this.#scheduleRetry();
     }
 
-    if (empty) {
-      this.#records.delete(groupCode);
-    } else {
+    // Re-inserting keeps the map ordered from least to most recently changed.
+    this.#records.delete(groupCode);
+
+    if (!empty) {
       this.#records.set(groupCode, record);
     }
 
+    this.#notify(groupCode);
+  }
+
+  /** Groups with saved config when `configured`, otherwise those holding only a Series. */
+  #count(configured: boolean): number {
+    let count = 0;
+
+    for (const record of this.#records.values()) {
+      if ((record.config !== null) === configured) {
+        count += 1;
+      }
+    }
+
+    return count;
+  }
+
+  #evictOldestSeriesOnly(): void {
+    for (const [groupCode, record] of this.#records) {
+      if (record.config !== null) {
+        continue;
+      }
+
+      try {
+        this.#write({ groupCode, config: null, series: null });
+      } catch (error) {
+        console.error(`[store] evict failed group=${groupCode}: ${errorMessage(error)}`);
+      }
+
+      this.#records.delete(groupCode);
+      this.#unsaved.delete(groupCode);
+      console.log(`[store] evicted series group=${groupCode} to stay under the unconfigured cap`);
+      this.#notify(groupCode);
+      return;
+    }
+  }
+
+  #notify(groupCode: string): void {
     for (const listener of this.#listeners) {
       listener(groupCode);
     }

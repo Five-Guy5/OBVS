@@ -24,14 +24,6 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const GROUP_ROUTE =
   /^\/groups\/([^/]+)\/(config|config\/export|config\/import|series|series\/reset)$/;
 
-/**
- * The key travels in an Authorization header, which browsers never attach on their
- * own, so allowing any origin lets an admin page call the API without enabling CSRF.
- */
-const CORS_HEADERS: OutgoingHttpHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Expose-Headers": "Content-Disposition",
-};
 
 interface Reply {
   status: number;
@@ -58,8 +50,9 @@ export function startAdminServer(
 ): Promise<Server> {
   return new Promise((resolve, reject) => {
     const limiter = new LogonLimiter();
+    const allowedOrigins = config.adminOrigins ?? [];
     const server = createServer((request, response) => {
-      void handleRequest(request, response, store, adminKey, limiter);
+      void handleRequest(request, response, store, adminKey, limiter, allowedOrigins);
     });
 
     server.headersTimeout = HEADERS_TIMEOUT_MS;
@@ -81,15 +74,22 @@ async function handleRequest(
   store: GroupStore,
   adminKey: string,
   limiter: LogonLimiter,
+  allowedOrigins: readonly string[],
 ): Promise<void> {
   const ip = request.socket.remoteAddress ?? "unknown";
   const method = request.method ?? "GET";
   const path = pathOf(request);
   const auth = authenticate(request, adminKey);
+  const { origin } = request.headers;
+  const originAllowed = origin === undefined || allowedOrigins.includes(origin);
   let reply: Reply;
 
   try {
-    if (method === "OPTIONS") {
+    // Browsers always send Origin. Refusing unlisted ones before the key is checked means a
+    // web page the admin visits can neither use the API nor spend the wrong-key allowance.
+    if (!originAllowed) {
+      throw new HttpError(403, "This origin may not use the config API.");
+    } else if (method === "OPTIONS") {
       reply = {
         status: 204,
         headers: {
@@ -127,7 +127,14 @@ async function handleRequest(
     }
   }
 
-  send(response, reply);
+  const cors: OutgoingHttpHeaders = origin !== undefined && originAllowed
+    ? {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Expose-Headers": "Content-Disposition",
+      }
+    : {};
+
+  send(response, { ...reply, headers: { Vary: "Origin", ...cors, ...reply.headers } });
   console.log(`[admin] request ${ip} ${method} ${path} status=${reply.status}`);
 }
 
@@ -318,7 +325,6 @@ function send(response: ServerResponse, reply: Reply): void {
   }
 
   const headers: OutgoingHttpHeaders = {
-    ...CORS_HEADERS,
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     ...reply.headers,

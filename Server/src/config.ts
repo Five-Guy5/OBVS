@@ -23,6 +23,8 @@ export interface ServerConfig {
   adminPort?: number;
   /** Bearer key for the config API; null leaves the API switched off. */
   adminKey?: string | null;
+  /** Browser origins allowed to call the config API, such as the admin page's own. */
+  adminOrigins?: string[];
 }
 
 /** GEP is the base source; CV stays off until the CV pipeline lands (ADR-0008). */
@@ -104,6 +106,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const authKey = env.OBVS_AUTH_KEY || null;
   // Likewise blank means unset, which keeps the config API off rather than open.
   const adminKey = env.OBVS_ADMIN_KEY || null;
+  const adminOrigins = (env.OBVS_ADMIN_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+  for (const origin of adminOrigins) {
+    if (!isOrigin(origin)) {
+      throw new Error(
+        `OBVS_ADMIN_ORIGINS entries must look like https://admin.example.com, not "${origin}".`,
+      );
+    }
+  }
 
   return {
     host: env.OBVS_HOST?.trim() || "127.0.0.1",
@@ -118,5 +132,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     dataDir: env.OBVS_DATA_DIR?.trim() || DEFAULT_DATA_DIR,
     adminPort,
     adminKey,
+    adminOrigins,
   };
+}
+
+/** A bare http(s) origin: scheme, host, and optional port, with no path or trailing slash. */
+function isOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.origin === value;
+  } catch {
+    return false;
+  }
 }

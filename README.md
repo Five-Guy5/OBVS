@@ -64,7 +64,12 @@ startup are renamed to `*.corrupt-<time>` and skipped, never deleted.
 The config API listens on `OBVS_ADMIN_PORT` (default `3002`) only when `OBVS_ADMIN_KEY` is set;
 every request needs `Authorization: Bearer <OBVS_ADMIN_KEY>`, and five wrong keys from one address
 lock it out for a minute (requests with no key at all are refused but not counted). A saved change
-is pushed to that group's Broadcast subscribers at once.
+is pushed to that group's Broadcast subscribers at once. Browser pages may call the API only from
+origins listed in `OBVS_ADMIN_ORIGINS` (comma-separated, such as `http://localhost:5173`); any
+other origin is refused before its key is checked, so a web page cannot lock the admin out. Scripts
+and `curl` send no origin and are unaffected. At most 1000 groups can have saved config; groups that
+only have a Series are capped at 500 separately, oldest evicted first, so ingest never blocks admin
+edits.
 
 | Method and path | Purpose |
 | --- | --- |

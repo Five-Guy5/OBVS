@@ -12,6 +12,7 @@ import { MatchRegistry } from "../src/registry.js";
 import { GroupStore } from "../src/store.js";
 
 const ADMIN_KEY = "admin-secret";
+const ADMIN_ORIGIN = "https://admin.example.com";
 const production: ProductionConfig = {
   ...DEFAULT_PRODUCTION,
   seriesFormat: "BO3",
@@ -24,6 +25,7 @@ const production: ProductionConfig = {
 const config: ServerConfig = {
   port: 0,
   adminPort: 0,
+  adminOrigins: [ADMIN_ORIGIN],
   authKey: null,
   capabilities: DEFAULT_CAPABILITIES,
 };
@@ -110,12 +112,29 @@ describe("config API", () => {
     assert.equal(response.status, 200);
   });
 
-  it("answers CORS preflight without the key", async () => {
-    const response = await fetch(urlOf(server, "/groups/group_1/config"), { method: "OPTIONS" });
+  it("answers CORS preflight from an allowed origin without the key", async () => {
+    const response = await fetch(urlOf(server, "/groups/group_1/config"), {
+      method: "OPTIONS",
+      headers: { Origin: ADMIN_ORIGIN },
+    });
 
     assert.equal(response.status, 204);
-    assert.equal(response.headers.get("access-control-allow-origin"), "*");
+    assert.equal(response.headers.get("access-control-allow-origin"), ADMIN_ORIGIN);
     assert.match(response.headers.get("access-control-allow-headers") ?? "", /Authorization/);
+  });
+
+  it("refuses any other browser origin before checking its key", async () => {
+    const preflight = await fetch(urlOf(server, "/groups"), {
+      method: "OPTIONS",
+      headers: { Origin: "https://evil.example.com" },
+    });
+    const request = await fetch(urlOf(server, "/groups"), {
+      headers: { Origin: "https://evil.example.com", Authorization: `Bearer ${ADMIN_KEY}` },
+    });
+
+    assert.equal(preflight.status, 403);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), null);
+    assert.equal(request.status, 403);
   });
 
   it("reads the default config for an unconfigured group", async () => {
@@ -278,6 +297,27 @@ describe("config API", () => {
 });
 
 describe("config API rate limit", () => {
+  it("does not count wrong keys from a refused browser origin", async () => {
+    const { server } = await startServer();
+
+    // A web page the admin visits could otherwise spend the allowance and lock them out.
+    try {
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        const response = await fetch(urlOf(server, "/groups"), {
+          headers: { Origin: "https://evil.example.com", Authorization: "Bearer wrong" },
+        });
+        assert.equal(response.status, 403);
+      }
+
+      const allowed = await fetch(urlOf(server, "/groups"), {
+        headers: { Authorization: `Bearer ${ADMIN_KEY}` },
+      });
+      assert.equal(allowed.status, 200);
+    } finally {
+      await stop(server);
+    }
+  });
+
   it("does not count requests that carry no key", async () => {
     const { server } = await startServer();
 

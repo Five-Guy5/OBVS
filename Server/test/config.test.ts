@@ -23,6 +23,7 @@ describe("server config", () => {
     assert.equal(config.dataDir, DEFAULT_DATA_DIR);
     assert.equal(config.adminPort, DEFAULT_ADMIN_PORT);
     assert.equal(config.adminKey, null);
+    assert.deepEqual(config.adminOrigins, []);
   });
 
   it("reads config API and storage settings from the environment", () => {
@@ -35,6 +36,19 @@ describe("server config", () => {
     assert.equal(config.adminPort, 4002);
     assert.equal(config.adminKey, "admin-secret");
     assert.equal(config.dataDir, "/var/obvs");
+  });
+
+  it("reads the browser origins allowed to call the config API", () => {
+    const config = loadConfig({
+      OBVS_ADMIN_ORIGINS: "https://admin.example.com, http://localhost:5173",
+    });
+
+    assert.deepEqual(config.adminOrigins, ["https://admin.example.com", "http://localhost:5173"]);
+    assert.throws(() => loadConfig({ OBVS_ADMIN_ORIGINS: "*" }), /OBVS_ADMIN_ORIGINS/);
+    assert.throws(
+      () => loadConfig({ OBVS_ADMIN_ORIGINS: "https://admin.example.com/" }),
+      /OBVS_ADMIN_ORIGINS/,
+    );
   });
 
   it("treats a blank admin key as unset, leaving the config API off", () => {
