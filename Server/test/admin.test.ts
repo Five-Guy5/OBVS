@@ -10,9 +10,12 @@ import { DEFAULT_CAPABILITIES, DEFAULT_PRODUCTION, type ServerConfig } from "../
 import { exportProduction } from "../src/production.js";
 import { MatchRegistry } from "../src/registry.js";
 import { GroupStore } from "../src/store.js";
+import { ingestSequence } from "../../Protocol/test/fixtures/index.js";
 
 const ADMIN_KEY = "admin-secret";
 const ADMIN_ORIGIN = "https://admin.example.com";
+const NOW = "2026-01-01T00:00:00.000Z";
+const observer = { name: "Observer", clientVersion: "0.1.0", connectedAt: NOW };
 const production: ProductionConfig = {
   ...DEFAULT_PRODUCTION,
   seriesFormat: "BO3",
@@ -36,10 +39,15 @@ function urlOf(server: Server, path: string): string {
   return `http://127.0.0.1:${address.port}${path}`;
 }
 
-async function startServer(): Promise<{ server: Server; store: GroupStore }> {
+async function startServer(): Promise<{
+  server: Server;
+  store: GroupStore;
+  registry: MatchRegistry;
+}> {
   const store = new GroupStore(null, DEFAULT_PRODUCTION);
-  const server = await startAdminServer(config, store, ADMIN_KEY);
-  return { server, store };
+  const registry = new MatchRegistry();
+  const server = await startAdminServer(config, store, ADMIN_KEY, registry);
+  return { server, store, registry };
 }
 
 function stop(server: Server): Promise<void> {
@@ -73,6 +81,7 @@ function sleep(ms: number): Promise<void> {
 describe("config API", () => {
   let server: Server;
   let store: GroupStore;
+  let registry: MatchRegistry;
 
   /** Authenticated JSON request; `body` is sent as JSON when given. */
   function call(method: string, path: string, body?: unknown): Promise<Response> {
@@ -87,7 +96,7 @@ describe("config API", () => {
   }
 
   before(async () => {
-    ({ server, store } = await startServer());
+    ({ server, store, registry } = await startServer());
   });
 
   after(() => stop(server));
@@ -253,6 +262,55 @@ describe("config API", () => {
     assert.equal((await call("DELETE", "/groups/group_series/series")).status, 204);
     assert.equal((await call("DELETE", "/groups/group_series/series")).status, 404);
     assert.equal(store.series("group_series"), null);
+  });
+
+  it("corrects a recorded map winner", async () => {
+    store.updateSeries("group_edit", () => ({
+      number: 1,
+      startedAt: NOW,
+      maps: [{ key: "g0", map: "Haven", winningTeamId: 0, endedAt: NOW }],
+      closedKeys: [],
+    }));
+
+    const response = await call("PATCH", "/groups/group_edit/series/maps/1", { winningTeamId: 1 });
+    const body = await bodyOf<{ maps: Array<{ winningTeamId: number | null }> }>(response);
+
+    assert.equal(response.status, 200);
+    assert.equal(body.maps[0]?.winningTeamId, 1);
+    assert.equal(store.series("group_edit")?.maps[0]?.winningTeamId, 1);
+  });
+
+  it("rejects a bad map position or winner", async () => {
+    const badWinner = await call("PATCH", "/groups/group_edit/series/maps/1", {
+      winningTeamId: 2,
+    });
+    const missingMap = await call("PATCH", "/groups/group_edit/series/maps/9", {
+      winningTeamId: 0,
+    });
+
+    assert.equal(badWinner.status, 422);
+    assert.equal(missingMap.status, 404);
+  });
+
+  it("does not let a held ended Match resurrect a deleted Series", async () => {
+    const broadcaster = new Broadcaster(registry, {
+      store,
+      capabilities: DEFAULT_CAPABILITIES,
+    });
+    const claim = registry.claim("group_held", observer);
+    assert.ok(claim.ok);
+
+    for (const event of ingestSequence) {
+      claim.match.append(event);
+    }
+    assert.equal(broadcaster.snapshot("group_held").series.maps.length, 1);
+
+    assert.equal((await call("DELETE", "/groups/group_held/series")).status, 409);
+    assert.equal(store.series("group_held")?.maps.length, 1);
+
+    assert.equal(registry.remove(claim.match), true);
+    assert.equal((await call("DELETE", "/groups/group_held/series")).status, 204);
+    broadcaster.close();
   });
 
   it("rejects bad group codes, unknown paths, and wrong methods", async () => {

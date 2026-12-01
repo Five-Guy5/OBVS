@@ -68,9 +68,12 @@ is pushed to that group's Broadcast subscribers at once. Browser pages may call 
 origins listed in `OBVS_ADMIN_ORIGINS` (comma-separated, such as `http://localhost:5173`); any
 other origin is refused before its key is checked, so a web page cannot lock the admin out. Scripts
 and `curl` send no origin and are unaffected. At most 1000 groups can have saved config. Groups
-without saved config can keep a Series for at most 500 group codes; past that, new ones are not
-saved (their live Broadcast still works) and nothing already saved is ever deleted. Configure a
-group to guarantee its Series is kept, and use `DELETE /groups/<code>/series` to clear unused ones.
+without saved config can keep a Series for at most 500 group codes by default; set
+`OBVS_MAX_SERIES_ONLY_GROUPS` to change that. Past the cap, new ones are not saved (their live
+Broadcast still works) and nothing already saved is ever deleted. Configure a group to guarantee
+its Series is kept. `DELETE /groups/<code>/series` clears an unused Series, but is refused with
+`409` while a Match is still held because a later event could re-record its ended map. Use
+`PATCH /groups/<code>/series/maps/<n>` to correct the nth map's winner.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -81,8 +84,9 @@ group to guarantee its Series is kept, and use `DELETE /groups/<code>/series` to
 | `GET /groups/<code>/config/export` | Download the config as an import file |
 | `POST /groups/<code>/config/import` | Load an export file, from any group code |
 | `GET /groups/<code>/series` | Read the saved Series |
+| `PATCH /groups/<code>/series/maps/<n>` | Correct the nth (1-based) map's winner (`0`, `1`, or `null`) |
 | `POST /groups/<code>/series/reset` | Start a new Series now |
-| `DELETE /groups/<code>/series` | Forget the group's Series entirely |
+| `DELETE /groups/<code>/series` | Forget the group's Series entirely; refused while a Match is held |
 
 ```sh
 # PowerShell

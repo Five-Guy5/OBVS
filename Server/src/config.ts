@@ -15,6 +15,8 @@ export interface ServerConfig {
   broadcastPort?: number;
   /** Broadcast is read-only and unauthenticated, so cap open subscriber sockets. */
   maxSubscribers?: number;
+  /** Series kept for groups without saved config; bounds open-ingest storage. */
+  maxSeriesOnlyGroups?: number;
   /** Snapshot config for any group without a saved one (S.5.1). */
   production?: ProductionConfig;
   /** Where group config and Series are saved; null keeps them in memory only. */
@@ -55,6 +57,7 @@ export const DEFAULT_PRODUCTION: ProductionConfig = {
 const DEFAULT_PORT = 3000;
 export const DEFAULT_BROADCAST_PORT = 3001;
 export const DEFAULT_MAX_SUBSCRIBERS = 256;
+export const DEFAULT_MAX_SERIES_ONLY_GROUPS = 500;
 export const DEFAULT_ADMIN_PORT = 3002;
 export const DEFAULT_DATA_DIR = "data";
 export const DEFAULT_MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
@@ -95,6 +98,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     throw new Error("OBVS_MAX_SUBSCRIBERS must be a positive integer.");
   }
 
+  const maxSeriesOnlyGroups = env.OBVS_MAX_SERIES_ONLY_GROUPS === undefined
+    ? DEFAULT_MAX_SERIES_ONLY_GROUPS
+    : Number(env.OBVS_MAX_SERIES_ONLY_GROUPS);
+  if (!Number.isInteger(maxSeriesOnlyGroups) || maxSeriesOnlyGroups <= 0) {
+    throw new Error("OBVS_MAX_SERIES_ONLY_GROUPS must be a positive integer.");
+  }
+
   const adminPort = env.OBVS_ADMIN_PORT === undefined
     ? DEFAULT_ADMIN_PORT
     : Number(env.OBVS_ADMIN_PORT);
@@ -128,6 +138,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     idleTimeoutMs,
     broadcastPort,
     maxSubscribers,
+    maxSeriesOnlyGroups,
     production: DEFAULT_PRODUCTION,
     dataDir: env.OBVS_DATA_DIR?.trim() || DEFAULT_DATA_DIR,
     adminPort,

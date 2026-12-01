@@ -187,6 +187,19 @@ describe("group store", () => {
     assert.equal(store.setProduction("another_group", production, NOW), "created");
   });
 
+  it("honours a configured series-only cap", () => {
+    const store = new GroupStore(null, DEFAULT_PRODUCTION, 1);
+    const series = (key: string) => ({
+      number: 1,
+      startedAt: NOW,
+      maps: [{ key, map: "Haven", winningTeamId: 0 as const, endedAt: NOW }],
+      closedKeys: [],
+    });
+
+    assert.equal(store.updateSeries("first", () => series("g0")), true);
+    assert.throws(() => store.updateSeries("second", () => series("g1")), StoreFullError);
+  });
+
   it("tells listeners about every saved change", () => {
     const store = new GroupStore(null, DEFAULT_PRODUCTION);
     const changed: string[] = [];

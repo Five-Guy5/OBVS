@@ -13,6 +13,7 @@ import { join } from "node:path";
 
 import type { ProductionConfig } from "@obvs/protocol";
 
+import { DEFAULT_MAX_SERIES_ONLY_GROUPS } from "./config.js";
 import { GROUP_CODE_PATTERN } from "./logon.js";
 import { parseProductionConfig } from "./production.js";
 import { newSeries, type SeriesMapResult, type SeriesRecord } from "./series.js";
@@ -46,7 +47,6 @@ const FILE_VERSION = 1;
  * never destroy saved results, and a group an admin has configured is never capped this way.
  */
 const MAX_CONFIGURED_GROUPS = 1000;
-const MAX_SERIES_ONLY_GROUPS = 500;
 const SAVE_RETRY_MS = 5_000;
 const RENAME_ATTEMPTS = 5;
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -58,6 +58,7 @@ const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d
 export class GroupStore {
   readonly #directory: string | null;
   readonly #defaultProduction: ProductionConfig;
+  readonly #maxSeriesOnlyGroups: number;
   readonly #records = new Map<string, GroupRecord>();
   readonly #listeners = new Set<ChangeListener>();
   /** Groups whose latest change is in memory but not yet on disk. */
@@ -65,9 +66,14 @@ export class GroupStore {
   #retryTimer: NodeJS.Timeout | null = null;
 
   /** A null `dataDir` keeps records in memory only. */
-  constructor(dataDir: string | null, defaultProduction: ProductionConfig) {
+  constructor(
+    dataDir: string | null,
+    defaultProduction: ProductionConfig,
+    maxSeriesOnlyGroups = DEFAULT_MAX_SERIES_ONLY_GROUPS,
+  ) {
     this.#directory = dataDir === null ? null : join(dataDir, "groups");
     this.#defaultProduction = structuredClone(defaultProduction);
+    this.#maxSeriesOnlyGroups = maxSeriesOnlyGroups;
 
     if (this.#directory !== null) {
       this.#load(this.#directory);
@@ -207,10 +213,10 @@ export class GroupStore {
 
     const addsSeriesOnly = record.config === null && !empty && current === undefined;
 
-    if (addsSeriesOnly && this.#count(false) >= MAX_SERIES_ONLY_GROUPS) {
+    if (addsSeriesOnly && this.#count(false) >= this.#maxSeriesOnlyGroups) {
       throw new StoreFullError(
-        `Cannot keep a Series for more than ${MAX_SERIES_ONLY_GROUPS} unconfigured groups; ` +
-          "configure this group or delete unused Series.",
+        `Cannot keep a Series for more than ${this.#maxSeriesOnlyGroups} unconfigured groups; ` +
+          "configure this group, delete unused Series, or raise OBVS_MAX_SERIES_ONLY_GROUPS.",
       );
     }
 

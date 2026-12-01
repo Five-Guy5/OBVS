@@ -60,6 +60,34 @@ export function seriesWins(maps: readonly SeriesResult[]): [number, number] {
 }
 
 /**
+ * Correct one recorded map. Its key is closed so a Match still held on that map
+ * cannot overwrite the edit on its next event.
+ */
+export function editMapWinner(
+  record: SeriesRecord,
+  index: number,
+  winningTeamId: TeamId | null,
+): SeriesRecord | null {
+  const map = record.maps[index];
+
+  if (map === undefined) {
+    return null;
+  }
+
+  if (map.winningTeamId === winningTeamId) {
+    return record;
+  }
+
+  return {
+    ...record,
+    maps: record.maps.map((entry, entryIndex) =>
+      entryIndex === index ? { ...entry, winningTeamId } : entry,
+    ),
+    closedKeys: [...record.closedKeys, map.key].slice(-MAX_CLOSED_KEYS),
+  };
+}
+
+/**
  * Decided once a team has the wins the format needs, or once every map has been
  * played; a series that ends level after draws is decided with no winner.
  */

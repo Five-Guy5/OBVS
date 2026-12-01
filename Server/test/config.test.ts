@@ -5,6 +5,7 @@ import {
   DEFAULT_ADMIN_PORT,
   DEFAULT_BROADCAST_PORT,
   DEFAULT_DATA_DIR,
+  DEFAULT_MAX_SERIES_ONLY_GROUPS,
   DEFAULT_MAX_SUBSCRIBERS,
   DEFAULT_PRODUCTION,
   loadConfig,
@@ -18,6 +19,7 @@ describe("server config", () => {
     assert.equal(config.port, 3000);
     assert.equal(config.broadcastPort, DEFAULT_BROADCAST_PORT);
     assert.equal(config.maxSubscribers, DEFAULT_MAX_SUBSCRIBERS);
+    assert.equal(config.maxSeriesOnlyGroups, DEFAULT_MAX_SERIES_ONLY_GROUPS);
     assert.equal(config.authKey, null);
     assert.deepEqual(config.production, DEFAULT_PRODUCTION);
     assert.equal(config.dataDir, DEFAULT_DATA_DIR);
@@ -56,10 +58,15 @@ describe("server config", () => {
   });
 
   it("reads broadcast settings from the environment", () => {
-    const config = loadConfig({ OBVS_BROADCAST_PORT: "4001", OBVS_MAX_SUBSCRIBERS: "8" });
+    const config = loadConfig({
+      OBVS_BROADCAST_PORT: "4001",
+      OBVS_MAX_SUBSCRIBERS: "8",
+      OBVS_MAX_SERIES_ONLY_GROUPS: "2000",
+    });
 
     assert.equal(config.broadcastPort, 4001);
     assert.equal(config.maxSubscribers, 8);
+    assert.equal(config.maxSeriesOnlyGroups, 2000);
   });
 
   it("rejects invalid values", () => {
@@ -67,6 +74,10 @@ describe("server config", () => {
     assert.throws(() => loadConfig({ OBVS_BROADCAST_PORT: "abc" }), /OBVS_BROADCAST_PORT/);
     assert.throws(() => loadConfig({ OBVS_MAX_SUBSCRIBERS: "0" }), /OBVS_MAX_SUBSCRIBERS/);
     assert.throws(() => loadConfig({ OBVS_MAX_SUBSCRIBERS: "1.5" }), /OBVS_MAX_SUBSCRIBERS/);
+    assert.throws(
+      () => loadConfig({ OBVS_MAX_SERIES_ONLY_GROUPS: "0" }),
+      /OBVS_MAX_SERIES_ONLY_GROUPS/,
+    );
     assert.throws(() => loadConfig({ OBVS_ADMIN_PORT: "-1" }), /OBVS_ADMIN_PORT/);
   });
 });

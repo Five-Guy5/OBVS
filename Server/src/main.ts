@@ -17,7 +17,11 @@ let admin: Server | null = null;
 let store: GroupStore | null = null;
 
 try {
-  store = new GroupStore(config.dataDir ?? null, config.production ?? DEFAULT_PRODUCTION);
+  store = new GroupStore(
+    config.dataDir ?? null,
+    config.production ?? DEFAULT_PRODUCTION,
+    config.maxSeriesOnlyGroups,
+  );
   const ingest = await startIngestServer(config, registry);
   servers.push(ingest);
   const broadcast = await startBroadcastServer(config, createBroadcaster(config, registry, store));
@@ -29,7 +33,7 @@ try {
 
   // Without a key the config API stays off: config edits are never unauthenticated.
   if (config.adminKey) {
-    admin = await startAdminServer(config, store, config.adminKey);
+    admin = await startAdminServer(config, store, config.adminKey, registry);
     console.log(`OBVS config API listening on ${host}:${portOf(admin)}`);
   } else {
     console.log("OBVS config API off (set OBVS_ADMIN_KEY to enable it)");

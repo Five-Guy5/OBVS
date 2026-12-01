@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import type { SeriesFormat, TeamId } from "@obvs/protocol";
 
 import {
+  editMapWinner,
   isDecided,
   newSeries,
   seriesIdOf,
@@ -84,6 +85,16 @@ describe("tracking the live map", () => {
 
     const view = seriesState("s", reset.maps, "BO1", { key: "g0", map: "Haven" }, reset.closedKeys);
     assert.deepEqual(view.maps, []);
+  });
+
+  it("keeps an admin edit when a held Match sends another event", () => {
+    const record = play("BO1", [0])!;
+    const edited = editMapWinner(record, 0, 1);
+
+    assert.ok(edited !== null);
+    assert.deepEqual(edited.maps.map((map) => map.winningTeamId), [1]);
+    assert.equal(trackLiveMap(edited, ended("g0", 0), "BO1", NOW), edited);
+    assert.equal(editMapWinner(record, 9, 1), null);
   });
 
   it("returns the same record when nothing changed", () => {

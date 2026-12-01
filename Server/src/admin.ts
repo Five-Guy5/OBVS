@@ -6,6 +6,8 @@ import {
   type ServerResponse,
 } from "node:http";
 
+import type { TeamId } from "@obvs/protocol";
+
 import { DEFAULT_ADMIN_PORT, type ServerConfig } from "./config.js";
 import { LogonLimiter } from "./ingest.js";
 import { constantTimeEqual, GROUP_CODE_PATTERN } from "./logon.js";
@@ -15,7 +17,8 @@ import {
   parseProductionExport,
   type ProductionParseResult,
 } from "./production.js";
-import { seriesIdOf, seriesState } from "./series.js";
+import type { MatchRegistry } from "./registry.js";
+import { editMapWinner, seriesIdOf, seriesState } from "./series.js";
 import { StoreFullError, type GroupStore } from "./store.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -23,6 +26,7 @@ const HEADERS_TIMEOUT_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const GROUP_ROUTE =
   /^\/groups\/([^/]+)\/(config|config\/export|config\/import|series|series\/reset)$/;
+const SERIES_MAP_ROUTE = /^\/groups\/([^/]+)\/series\/maps\/([1-9]\d*)$/;
 
 
 interface Reply {
@@ -47,12 +51,13 @@ export function startAdminServer(
   config: ServerConfig,
   store: GroupStore,
   adminKey: string,
+  registry: MatchRegistry,
 ): Promise<Server> {
   return new Promise((resolve, reject) => {
     const limiter = new LogonLimiter();
     const allowedOrigins = config.adminOrigins ?? [];
     const server = createServer((request, response) => {
-      void handleRequest(request, response, store, adminKey, limiter, allowedOrigins);
+      void handleRequest(request, response, store, adminKey, limiter, allowedOrigins, registry);
     });
 
     server.headersTimeout = HEADERS_TIMEOUT_MS;
@@ -75,6 +80,7 @@ async function handleRequest(
   adminKey: string,
   limiter: LogonLimiter,
   allowedOrigins: readonly string[],
+  registry: MatchRegistry,
 ): Promise<void> {
   const ip = request.socket.remoteAddress ?? "unknown";
   const method = request.method ?? "GET";
@@ -93,7 +99,7 @@ async function handleRequest(
       reply = {
         status: 204,
         headers: {
-          "Access-Control-Allow-Methods": "GET, PUT, POST, DELETE, OPTIONS",
+          "Access-Control-Allow-Methods": "GET, PUT, POST, PATCH, DELETE, OPTIONS",
           "Access-Control-Allow-Headers": "Authorization, Content-Type",
           "Access-Control-Max-Age": "600",
         },
@@ -111,7 +117,7 @@ async function handleRequest(
       });
     } else {
       limiter.reset(ip);
-      reply = await route(method, path, request, store);
+      reply = await route(method, path, request, store, registry);
     }
   } catch (error) {
     if (error instanceof HttpError) {
@@ -143,10 +149,36 @@ async function route(
   path: string,
   request: IncomingMessage,
   store: GroupStore,
+  registry: MatchRegistry,
 ): Promise<Reply> {
   if (path === "/groups") {
     allowMethods(method, ["GET"]);
     return { status: 200, body: { groups: store.groups() } };
+  }
+
+  const mapMatch = SERIES_MAP_ROUTE.exec(path);
+
+  if (mapMatch !== null) {
+    const groupCode = mapMatch[1]!;
+    const index = Number(mapMatch[2]) - 1;
+
+    if (!GROUP_CODE_PATTERN.test(groupCode)) {
+      throw new HttpError(400, "Group code must be 1-64 letters, digits, hyphens, or underscores.");
+    }
+
+    allowMethods(method, ["PATCH"]);
+    const winningTeamId = parseWinningTeamId(await readJson(request));
+    const series = store.series(groupCode);
+
+    if (series === null || series.maps[index] === undefined) {
+      throw new HttpError(404, "No saved map result at that position.");
+    }
+
+    store.updateSeries(groupCode, (current) =>
+      current === null ? null : (editMapWinner(current, index, winningTeamId) ?? current),
+    );
+
+    return { status: 200, body: seriesView(store, groupCode) };
   }
 
   const match = GROUP_ROUTE.exec(path);
@@ -202,6 +234,15 @@ async function route(
         return { status: 200, body: seriesView(store, groupCode) };
       }
 
+      // A held Match can record its ended map again on the next event, resurrecting the Series.
+      if (registry.get(groupCode) !== undefined) {
+        throw new HttpError(
+          409,
+          "Cannot delete a Series while a Match is held for this group. " +
+            "Reset it now, or delete it after Match removal.",
+        );
+      }
+
       if (!store.deleteSeries(groupCode)) {
         throw new HttpError(404, "No saved Series for this group code.");
       }
@@ -213,6 +254,20 @@ async function route(
       store.resetSeries(groupCode);
       return { status: 200, body: seriesView(store, groupCode) };
   }
+}
+
+function parseWinningTeamId(body: unknown): TeamId | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new HttpError(422, "Send a JSON object with a winningTeamId.");
+  }
+
+  const { winningTeamId } = body as Record<string, unknown>;
+
+  if (winningTeamId === null || winningTeamId === 0 || winningTeamId === 1) {
+    return winningTeamId;
+  }
+
+  throw new HttpError(422, "winningTeamId must be 0, 1, or null.");
 }
 
 function saveConfig(
