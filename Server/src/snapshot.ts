@@ -2,8 +2,10 @@ import {
   PROTOCOL_VERSION,
   type BroadcastSnapshot,
   type CapabilityAdvertisement,
+  type MatchPause,
   type MatchSnapshot,
   type MatchThresholds,
+  type PauseState,
   type PlayerSnapshot,
   type PlayerTuple,
   type ProductionConfig,
@@ -35,6 +37,8 @@ export interface SnapshotInput {
   closedSeriesKeys?: readonly string[];
   production: ProductionConfig;
   capabilities: CapabilityAdvertisement;
+  /** Clock for pause remaining time; defaults to the current time. */
+  nowMs?: number;
 }
 
 /** Everything but the per-push fields, so unchanged state can be detected. */
@@ -52,19 +56,24 @@ const TEAM_SIZE = 5;
 export function buildSnapshotContent(input: SnapshotInput): SnapshotContent {
   const production = withoutCredentials(input.production);
   const live = input.match;
+  const nowMs = input.nowMs ?? Date.now();
 
   return {
     protocolVersion: PROTOCOL_VERSION,
     groupCode: input.groupCode,
     matchId: live?.matchId ?? null,
-    match: live === null ? null : buildMatch(live.state, production),
+    match: live === null ? null : buildMatch(live.state, production, nowMs),
     series: buildSeries(input, production.seriesFormat),
     production,
     capabilities: structuredClone(input.capabilities),
   };
 }
 
-function buildMatch(state: MatchState, production: ProductionConfig): MatchSnapshot {
+function buildMatch(
+  state: MatchState,
+  production: ProductionConfig,
+  nowMs: number,
+): MatchSnapshot {
   const thresholds = { ...DEFAULT_THRESHOLDS };
 
   return {
@@ -74,12 +83,32 @@ function buildMatch(state: MatchState, production: ProductionConfig): MatchSnaps
     round: { ...state.round },
     spike: state.spike === null ? null : { ...state.spike },
     thresholds,
+    pause: buildPause(state.pause, nowMs),
+    timeoutsUsed: [state.timeoutsUsed[0], state.timeoutsUsed[1]],
     teams: [
       buildTeam(0, state, production, thresholds),
       buildTeam(1, state, production, thresholds),
     ],
     availability: structuredClone(state.availability),
   };
+}
+
+/** A tech pause has no clock; a tactical timeout disappears once its time is up. */
+function buildPause(pause: PauseState | null, nowMs: number): MatchPause | null {
+  if (pause === null) {
+    return null;
+  }
+
+  if (pause.kind === "tech") {
+    return { ...pause };
+  }
+
+  const remainingMs = Math.min(
+    pause.durationMs,
+    Math.max(0, Date.parse(pause.endsAt) - nowMs),
+  );
+
+  return remainingMs === 0 ? null : { ...pause, remainingMs };
 }
 
 function buildTeam(

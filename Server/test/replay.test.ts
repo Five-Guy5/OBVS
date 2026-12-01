@@ -30,7 +30,7 @@ import {
 import { startIngestServer } from "../src/ingest.js";
 import { MatchRegistry } from "../src/registry.js";
 import { buildSnapshotContent } from "../src/snapshot.js";
-import { applyEvent, initialMatchState, type MatchState } from "../src/state.js";
+import { applyEvent, initialMatchState, replay, type MatchState } from "../src/state.js";
 
 // ---------------------------------------------------------------------------
 // Fixture streams
@@ -138,8 +138,7 @@ class Stream {
 // Helpers
 // ---------------------------------------------------------------------------
 
-const stateOf = (events: readonly IngestEvent[]): MatchState =>
-  events.reduce(applyEvent, initialMatchState());
+const stateOf = (events: readonly IngestEvent[]): MatchState => replay(events);
 
 function snapshotOf(state: MatchState) {
   return buildSnapshotContent({

@@ -99,6 +99,8 @@ export const liveSnapshot: BroadcastSnapshot = {
     round: { number: 6, phase: "combat" },
     spike: { status: "planted", site: "A" },
     thresholds: { switchAfterRound: 12, overtimeFromRound: 25 },
+    pause: null,
+    timeoutsUsed: [0, 0],
     availability: {},
     teams: [
       {

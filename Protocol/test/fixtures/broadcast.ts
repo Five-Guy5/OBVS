@@ -205,6 +205,15 @@ export const fullSnapshot = {
     round: { number: 6, phase: "combat" },
     spike: { status: "planted", site: "A" },
     thresholds: { switchAfterRound: 12, overtimeFromRound: 25 },
+    pause: {
+      kind: "timeout",
+      teamId: 0,
+      durationMs: 30_000,
+      startedAt: "2026-01-01T00:19:45.000Z",
+      endsAt: "2026-01-01T00:20:15.000Z",
+      remainingMs: 15_000,
+    },
+    timeoutsUsed: [1, 0],
     teams: [
       team(0, "Missouri S&T Esports", "MST", "attack", 2, roundHistory, teamZeroPlayers),
       team(1, "Fixture State", "FIX", "defense", 2, roundHistory, teamOnePlayers),

@@ -10,18 +10,20 @@ import { MatchRegistry } from "./registry.js";
 import { GroupStore } from "./store.js";
 
 const config = loadConfig();
-const registry = new MatchRegistry();
 const host = config.host ?? "127.0.0.1";
 const servers: WebSocketServer[] = [];
 let admin: Server | null = null;
 let store: GroupStore | null = null;
 
 try {
-  store = new GroupStore(
+  const groupStore = new GroupStore(
     config.dataDir ?? null,
     config.production ?? DEFAULT_PRODUCTION,
     config.maxSeriesOnlyGroups,
   );
+  store = groupStore;
+  // Captured at Match creation so replaying its events stays deterministic.
+  const registry = new MatchRegistry((groupCode) => groupStore.production(groupCode).timeout);
   const ingest = await startIngestServer(config, registry);
   servers.push(ingest);
   const broadcast = await startBroadcastServer(config, createBroadcaster(config, registry, store));

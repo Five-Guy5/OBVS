@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { ProductionConfig } from "@obvs/protocol";
+import {
+  PROTOCOL_VERSION,
+  type IngestEvent,
+  type ManualAction,
+  type ProductionConfig,
+} from "@obvs/protocol";
 
 import { DEFAULT_CAPABILITIES, DEFAULT_PRODUCTION } from "../src/config.js";
 import {
@@ -29,6 +34,16 @@ function input(patch: Partial<SnapshotInput> = {}): SnapshotInput {
     production,
     capabilities: DEFAULT_CAPABILITIES,
     ...patch,
+  };
+}
+
+function manualEvent(eventId: string, capturedAt: string, action: ManualAction): IngestEvent {
+  return {
+    protocolVersion: PROTOCOL_VERSION,
+    eventId,
+    type: "manual",
+    capturedAt,
+    payload: { action },
   };
 }
 
@@ -123,6 +138,67 @@ describe("snapshot content", () => {
     assert.equal(content.production.tournament.logoUrl, "https://cdn.example.com/logo.png");
     assert.equal(content.production.sponsors[0]?.logoUrl, "https://cdn.example.com/s.png");
     assert.equal(stripUrlCredentials("not a url"), "not a url");
+  });
+
+  it("carries the active timeout, its remaining time, and team counts", () => {
+    const timeout = { durationMs: 30_000, countsPerTeam: 2 };
+    const state = replay(
+      [manualEvent("pause-1", "2026-01-01T00:00:10.000Z", "timeout_left")],
+      timeout,
+    );
+    const content = buildSnapshotContent(
+      input({
+        match: { matchId: "match-1", state },
+        production: { ...production, timeout },
+        nowMs: Date.parse("2026-01-01T00:00:20.000Z"),
+      }),
+    );
+
+    assert.deepEqual(content.match?.pause, {
+      kind: "timeout",
+      teamId: 0,
+      durationMs: 30_000,
+      startedAt: "2026-01-01T00:00:10.000Z",
+      endsAt: "2026-01-01T00:00:40.000Z",
+      remainingMs: 20_000,
+    });
+    assert.deepEqual(content.match?.timeoutsUsed, [1, 0]);
+  });
+
+  it("omits an expired timeout from the snapshot", () => {
+    const timeout = { durationMs: 30_000, countsPerTeam: 2 };
+    const state = replay(
+      [manualEvent("pause-1", "2026-01-01T00:00:10.000Z", "timeout_right")],
+      timeout,
+    );
+    const content = buildSnapshotContent(
+      input({
+        match: { matchId: "match-1", state },
+        production: { ...production, timeout },
+        nowMs: Date.parse("2026-01-01T00:00:40.000Z"),
+      }),
+    );
+
+    assert.equal(content.match?.pause, null);
+    assert.deepEqual(content.match?.timeoutsUsed, [0, 1]);
+  });
+
+  it("renders a tech pause with no timer regardless of elapsed time", () => {
+    const state = replay([
+      manualEvent("pause-1", "2026-01-01T00:00:10.000Z", "tech_pause_toggle"),
+    ]);
+    const content = buildSnapshotContent(
+      input({
+        match: { matchId: "match-1", state },
+        nowMs: Date.parse("2026-01-01T01:00:00.000Z"),
+      }),
+    );
+
+    assert.deepEqual(content.match?.pause, {
+      kind: "tech",
+      teamId: null,
+      startedAt: "2026-01-01T00:00:10.000Z",
+    });
   });
 });
 
