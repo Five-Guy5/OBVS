@@ -73,7 +73,9 @@ without saved config can keep a Series for at most 500 group codes by default; s
 Broadcast still works) and nothing already saved is ever deleted. Configure a group to guarantee
 its Series is kept. `DELETE /groups/<code>/series` clears an unused Series, but is refused with
 `409` while a Match is still held because a later event could re-record its ended map. Use
-`PATCH /groups/<code>/series/maps/<n>` to correct the nth map's winner.
+`PATCH /groups/<code>/series/maps/<n>` to correct the nth map's winner, or
+`DELETE /groups/<code>/series/maps/<n>` to remove that result; wins and decided state are
+recomputed and the change is pushed to Broadcast.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -85,6 +87,7 @@ its Series is kept. `DELETE /groups/<code>/series` clears an unused Series, but 
 | `POST /groups/<code>/config/import` | Load an export file, from any group code |
 | `GET /groups/<code>/series` | Read the saved Series |
 | `PATCH /groups/<code>/series/maps/<n>` | Correct the nth (1-based) map's winner (`0`, `1`, or `null`) |
+| `DELETE /groups/<code>/series/maps/<n>` | Remove one recorded map result |
 | `POST /groups/<code>/series/reset` | Start a new Series now |
 | `DELETE /groups/<code>/series` | Forget the group's Series entirely; refused while a Match is held |
 

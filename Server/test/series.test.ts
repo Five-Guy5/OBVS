@@ -7,6 +7,7 @@ import {
   editMapWinner,
   isDecided,
   newSeries,
+  removeMapResult,
   seriesIdOf,
   seriesState,
   trackLiveMap,
@@ -95,6 +96,18 @@ describe("tracking the live map", () => {
     assert.deepEqual(edited.maps.map((map) => map.winningTeamId), [1]);
     assert.equal(trackLiveMap(edited, ended("g0", 0), "BO1", NOW), edited);
     assert.equal(editMapWinner(record, 9, 1), null);
+  });
+
+  it("deletes a recorded map, keeping the rest in order and blocking its late events", () => {
+    const record = play("BO3", [0, 1, 0])!;
+    const deleted = removeMapResult(record, 1);
+
+    assert.ok(deleted !== null);
+    assert.deepEqual(deleted.maps.map((map) => map.key), ["g0", "g2"]);
+    assert.deepEqual(deleted.maps.map((map) => map.winningTeamId), [0, 0]);
+    assert.equal(removeMapResult(record, 9), null);
+    assert.equal(removeMapResult(deleted, 0)?.maps.map((map) => map.key).join(), "g2");
+    assert.equal(trackLiveMap(deleted, ended("g1", 1), "BO3", NOW), deleted);
   });
 
   it("returns the same record when nothing changed", () => {

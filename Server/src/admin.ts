@@ -18,7 +18,7 @@ import {
   type ProductionParseResult,
 } from "./production.js";
 import type { MatchRegistry } from "./registry.js";
-import { editMapWinner, seriesIdOf, seriesState } from "./series.js";
+import { editMapWinner, removeMapResult, seriesIdOf, seriesState } from "./series.js";
 import { StoreFullError, type GroupStore } from "./store.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -166,17 +166,23 @@ async function route(
       throw new HttpError(400, "Group code must be 1-64 letters, digits, hyphens, or underscores.");
     }
 
-    allowMethods(method, ["PATCH"]);
-    const winningTeamId = parseWinningTeamId(await readJson(request));
+    allowMethods(method, ["PATCH", "DELETE"]);
+    const winningTeamId = method === "DELETE" ? null : parseWinningTeamId(await readJson(request));
     const series = store.series(groupCode);
 
     if (series === null || series.maps[index] === undefined) {
       throw new HttpError(404, "No saved map result at that position.");
     }
 
-    store.updateSeries(groupCode, (current) =>
-      current === null ? null : (editMapWinner(current, index, winningTeamId) ?? current),
-    );
+    store.updateSeries(groupCode, (current) => {
+      if (current === null) {
+        return null;
+      }
+
+      return method === "DELETE"
+        ? (removeMapResult(current, index) ?? current)
+        : (editMapWinner(current, index, winningTeamId) ?? current);
+    });
 
     return { status: 200, body: seriesView(store, groupCode) };
   }

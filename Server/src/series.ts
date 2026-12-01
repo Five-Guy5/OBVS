@@ -88,6 +88,24 @@ export function editMapWinner(
 }
 
 /**
+ * Drop one recorded map. Its key is closed for the same reason as an edit, so a
+ * Match still held on that map cannot record it again.
+ */
+export function removeMapResult(record: SeriesRecord, index: number): SeriesRecord | null {
+  const map = record.maps[index];
+
+  if (map === undefined) {
+    return null;
+  }
+
+  return {
+    ...record,
+    maps: record.maps.filter((_, entryIndex) => entryIndex !== index),
+    closedKeys: [...record.closedKeys, map.key].slice(-MAX_CLOSED_KEYS),
+  };
+}
+
+/**
  * Decided once a team has the wins the format needs, or once every map has been
  * played; a series that ends level after draws is decided with no winner.
  */
