@@ -55,6 +55,8 @@ interface Channel {
   subscribers: Map<Subscriber, BroadcastSnapshot>;
   lastPushAtMs: number;
   timer: NodeJS.Timeout | null;
+  /** Pushes the cleared snapshot when a tactical timeout reaches its deadline. */
+  pauseTimer: NodeJS.Timeout | null;
 }
 
 /** Turns registry changes into throttled full-snapshot pushes per group code (S.3, ADR-0007). */
@@ -87,13 +89,14 @@ export class Broadcaster {
     let channel = this.#channels.get(groupCode);
 
     if (channel === undefined) {
-      channel = { subscribers: new Map(), lastPushAtMs: 0, timer: null };
+      channel = { subscribers: new Map(), lastPushAtMs: 0, timer: null, pauseTimer: null };
       this.#channels.set(groupCode, channel);
     }
 
     const snapshot = this.snapshot(groupCode);
     channel.subscribers.set(subscriber, snapshot);
     deliver(subscriber, JSON.stringify(snapshot), groupCode);
+    this.#schedulePauseExpiry(groupCode, channel, snapshot);
   }
 
   unsubscribe(groupCode: string, subscriber: Subscriber): void {
@@ -105,6 +108,7 @@ export class Broadcaster {
 
     if (channel.subscribers.size === 0) {
       if (channel.timer !== null) clearTimeout(channel.timer);
+      if (channel.pauseTimer !== null) clearTimeout(channel.pauseTimer);
       this.#channels.delete(groupCode);
       this.#forgetIfUnused(groupCode);
     }
@@ -132,6 +136,7 @@ export class Broadcaster {
     const match = this.#registry.get(groupCode);
     const group = this.#group(groupCode);
     const series = this.#store.series(groupCode);
+    const nowMs = Date.now();
     const content = buildSnapshotContent({
       groupCode,
       match: match === undefined ? null : { matchId: match.matchId, state: match.state },
@@ -140,6 +145,7 @@ export class Broadcaster {
       closedSeriesKeys: series?.closedKeys ?? [],
       production: this.#store.production(groupCode),
       capabilities: this.#capabilities,
+      nowMs,
     });
     const serialized = JSON.stringify(content);
 
@@ -152,7 +158,7 @@ export class Broadcaster {
     const snapshot: BroadcastSnapshot = {
       protocolVersion,
       sequence: sameMatch ? group.last!.sequence + 1 : 0,
-      generatedAt: new Date().toISOString(),
+      generatedAt: new Date(nowMs).toISOString(),
       ...body,
     };
 
@@ -169,6 +175,7 @@ export class Broadcaster {
 
     for (const channel of this.#channels.values()) {
       if (channel.timer !== null) clearTimeout(channel.timer);
+      if (channel.pauseTimer !== null) clearTimeout(channel.pauseTimer);
     }
 
     this.#channels.clear();
@@ -276,6 +283,8 @@ export class Broadcaster {
       return;
     }
 
+    this.#schedulePauseExpiry(groupCode, channel, snapshot);
+
     // Events such as raw GEP or frames change nothing visible, so nothing is sent.
     const behind = [...channel.subscribers].filter(([, sent]) => sent !== snapshot);
 
@@ -296,6 +305,31 @@ export class Broadcaster {
 
     const { sequence } = snapshot;
     console.log(`[broadcast] push group=${groupCode} seq=${sequence} subscribers=${behind.length}`);
+  }
+
+  /** A timeout ends on the clock, even when the Observer sends no further events. */
+  #schedulePauseExpiry(
+    groupCode: string,
+    channel: Channel,
+    snapshot: BroadcastSnapshot,
+  ): void {
+    if (channel.pauseTimer !== null) {
+      clearTimeout(channel.pauseTimer);
+      channel.pauseTimer = null;
+    }
+
+    const pause = snapshot.match?.pause;
+
+    if (pause?.kind !== "timeout") {
+      return;
+    }
+
+    const delay = Math.max(0, Date.parse(pause.endsAt) - Date.now());
+    channel.pauseTimer = setTimeout(() => {
+      channel.pauseTimer = null;
+      this.#schedule(groupCode);
+    }, delay);
+    channel.pauseTimer.unref();
   }
 
   #group(groupCode: string): GroupState {
