@@ -116,6 +116,27 @@ describe("broadcaster", () => {
     broadcaster.close();
   });
 
+  it("sends an active pause to a reconnecting subscriber", () => {
+    const { registry, broadcaster } = setup();
+    const claim = registry.claim("group_1", observer);
+    assert.ok(claim.ok);
+    claim.match.append({
+      protocolVersion: PROTOCOL_VERSION,
+      eventId: "pause-1",
+      type: "manual",
+      capturedAt: new Date().toISOString(),
+      payload: { action: "tech_pause_toggle" },
+    });
+
+    const subscriber = recorder();
+    broadcaster.subscribe("group_1", subscriber);
+    const snapshot = subscriber.received[0]?.snapshot;
+
+    assert.equal(snapshot?.match?.pause?.kind, "tech");
+    assert.equal(snapshot?.match?.pause?.teamId, null);
+    broadcaster.close();
+  });
+
   it("pushes changes with a rising sequence that restarts for a new Match", async () => {
     const { registry, broadcaster } = setup();
     const subscriber = recorder();

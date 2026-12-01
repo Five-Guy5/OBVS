@@ -112,6 +112,7 @@ export class Broadcaster {
     const match = this.#registry.get(groupCode);
     const group = this.#group(groupCode);
     const series = this.#store.series(groupCode);
+    const nowMs = Date.now();
     const content = buildSnapshotContent({
       groupCode,
       match: match === undefined ? null : { matchId: match.matchId, state: match.state },
@@ -120,6 +121,7 @@ export class Broadcaster {
       closedSeriesKeys: series?.closedKeys ?? [],
       production: this.#store.production(groupCode),
       capabilities: this.#capabilities,
+      nowMs,
     });
     const serialized = JSON.stringify(content);
 
@@ -132,7 +134,7 @@ export class Broadcaster {
     const snapshot: BroadcastSnapshot = {
       protocolVersion,
       sequence: sameMatch ? group.last!.sequence + 1 : 0,
-      generatedAt: new Date().toISOString(),
+      generatedAt: new Date(nowMs).toISOString(),
       ...body,
     };
 
