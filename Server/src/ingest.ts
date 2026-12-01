@@ -215,20 +215,30 @@ export function logon(
   const existing = registry.get(request.groupCode);
 
   if (existing !== undefined) {
-    if (!request.matchSecret || !constantTimeEqual(existing.secret, request.matchSecret)) {
-      return reject("Match Secret rejected or missing.");
+    if (!existing.state.ended) {
+      if (!request.matchSecret || !constantTimeEqual(existing.secret, request.matchSecret)) {
+        return reject("Match Secret rejected or missing.");
+      }
+      if (existing.isConnected) {
+        return reject("Another Observer is already logged on for this group code.");
+      }
+      return {
+        response: {
+          accepted: true,
+          matchSecret: existing.secret,
+          capabilities: config.capabilities,
+        },
+        match: existing,
+      };
     }
+
+    // The Client discards the secret at match end (C.3.3), so an ended Match
+    // must not hold the group code for the full idle timeout. Keep it while
+    // the Observer is still connected; the next logon replaces it.
     if (existing.isConnected) {
       return reject("Another Observer is already logged on for this group code.");
     }
-    return {
-      response: {
-        accepted: true,
-        matchSecret: existing.secret,
-        capabilities: config.capabilities,
-      },
-      match: existing,
-    };
+    registry.remove(existing);
   }
 
   const claim = registry.claim(request.groupCode, {

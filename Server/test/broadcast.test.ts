@@ -478,7 +478,13 @@ describe("broadcast WebSocket", () => {
       observerSocket.send(JSON.stringify(next));
     }
 
-    await waitFor(() => snapshots.at(-1)?.match?.running === false && snapshots.length > 2);
+    // The broadcaster coalesces pushes within 100 ms, so fast sends may produce
+    // only the initial snapshot plus one final push. Wait for the final content,
+    // not a particular number of pushes.
+    await waitFor(() =>
+      snapshots.at(-1)?.match?.running === false &&
+      snapshots.at(-1)?.match?.map === "/Game/Maps/Haven/Haven"
+    );
     const last = snapshots.at(-1)!;
     assert.equal(last.match?.map, "/Game/Maps/Haven/Haven");
     assert.equal(last.match?.teams[0].players[0].puuid, "player-1");

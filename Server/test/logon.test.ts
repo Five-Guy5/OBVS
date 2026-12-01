@@ -111,6 +111,43 @@ describe("logon", () => {
     assert.equal(resumed.response.matchSecret, match.secret);
   });
 
+  it("claims a new Match when no Match exists, even for a resume secret", () => {
+    const registry = new MatchRegistry();
+    const resumed = logon({ ...validRequest, matchSecret: "stale-secret" }, config(), registry);
+
+    assert.equal(resumed.response.accepted, true);
+    assert.ok(resumed.match);
+    assert.notEqual(resumed.response.matchSecret, "stale-secret");
+    assert.equal(registry.get("group_1"), resumed.match);
+  });
+
+  it("replaces an ended Match when the next Observer logs on", () => {
+    const registry = new MatchRegistry();
+    const first = logon(validRequest, config(), registry);
+
+    assert.ok(first.response.accepted);
+    const match = first.match!;
+    assert.equal(
+      match.append({
+        protocolVersion: PROTOCOL_VERSION,
+        eventId: "end-1",
+        type: "match.end",
+        capturedAt: "2026-01-01T00:01:00Z",
+        payload: { winningTeamId: null },
+      }),
+      "appended",
+    );
+    assert.equal(match.state.ended, true);
+
+    const next = logon(validRequest, config(), registry);
+    assert.ok(next.response.accepted);
+    const replacement = next.match!;
+    assert.notEqual(replacement, match);
+    assert.notEqual(replacement.secret, match.secret);
+    assert.equal(registry.get("group_1"), replacement);
+    assert.equal(replacement.state.ended, false);
+  });
+
   it("rejects a wrong or missing secret while a Match exists", () => {
     const registry = new MatchRegistry();
     const first = logon(validRequest, config(), registry);
