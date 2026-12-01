@@ -69,6 +69,7 @@ let saving = false;
 let gepListening = false;
 let gepAttached = false;
 let sessionRestored = false;
+let lastGroupCode = '';
 const pendingGep: Array<{ kind: 'info' | 'event'; update: GepUpdate }> = [];
 
 const outbox = createFileOutbox(() => join(app.getPath('userData'), 'outbox.json'));
@@ -161,6 +162,12 @@ async function refreshSessionConfig(): Promise<PublicSettings | null> {
     }
     const authKey = (await keytar.getPassword(SERVICE, ACCOUNT)) ?? '';
     clientLog.addSecret(authKey);
+
+    if (stored.groupCode !== lastGroupCode) {
+      clientLog.clear();
+      lastGroupCode = stored.groupCode;
+    }
+
     const config: SessionConfig = {
       serverUrl: stored.serverUrl,
       groupCode: stored.groupCode,

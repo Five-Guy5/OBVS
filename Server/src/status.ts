@@ -125,11 +125,12 @@ export function buildStatus(
     totals: {
       matches: matches.length,
       subscribers: subscribers?.subscriberTotal() ?? 0,
-      events: observability.eventCount(),
+      events: matches.reduce((sum, match) => sum + match.eventCount, 0),
       eventRatePerSecond: observability.eventRatePerSecond(),
       latency: observability.latency(),
     },
-    errors: observability.errorLogs(20),
+    // Warn-level failures are errors from the operator's point of view.
+    errors: observability.problemLogs(20),
   };
 }
 

@@ -22,6 +22,8 @@ export interface ClientLog {
   record(level: ClientLogLevel, event: string, message?: string, data?: unknown): void;
   /** Register an auth key or Match Secret so later lines can scrub it. */
   addSecret(secret: string | null | undefined): void;
+  /** Drop older lines when the group code changes, so groups stay isolated. */
+  clear(): void;
   entries(): ClientLogEntry[];
   /** JSON Lines, newest entries kept within the size limit; safe to upload or save. */
   text(): string;
@@ -75,6 +77,19 @@ export function createClientLog(options: ClientLogOptions = {}): ClientLog {
   return {
     addSecret(secret) {
       if (typeof secret === 'string' && secret.length > 0) secrets.add(secret);
+    },
+
+    clear() {
+      entries.length = 0;
+      if (options.filePath === undefined) return;
+
+      try {
+        const file = options.filePath();
+        rmSync(file, { force: true });
+        rmSync(`${file}.1`, { force: true });
+      } catch (error) {
+        console.error(`[log] could not clear Client log: ${String(error)}`);
+      }
     },
 
     record(level, event, message, data) {

@@ -62,7 +62,7 @@ export function startAdminServer(
   return new Promise((resolve, reject) => {
     const limiter = new LogonLimiter();
     const allowedOrigins = config.adminOrigins ?? [];
-    observability.addSecret(adminKey);
+    observability.addSecret(adminKey, true);
     const server = createServer((request, response) => {
       void handleRequest(
         request,

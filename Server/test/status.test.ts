@@ -196,6 +196,45 @@ describe("admin status API", () => {
     assert.equal((await call("/logs?groupCode=bad.code")).status, 400);
   });
 
+  it("includes warn-level failures in the status error feed", async () => {
+    observability.log("warn", "ingest.event-dropped", {
+      groupCode: "status_warn",
+      message: "bad frame",
+    });
+
+    const body = (await (await call("/status")).json()) as StatusReport;
+    assert.ok(body.errors.some((entry) => entry.event === "ingest.event-dropped"));
+  });
+
+  it("keeps totals.events equal to the live Match event counts", async () => {
+    const claim = registry.claim("status_totals", {
+      name: "Observer",
+      clientVersion: "0.1.0",
+      connectedAt: "2026-01-01T00:00:00Z",
+    });
+    assert.ok(claim.ok);
+    claim.match.append({
+      protocolVersion: PROTOCOL_VERSION,
+      eventId: "totals-1",
+      type: "shop",
+      capturedAt: "2026-01-01T00:00:01Z",
+      payload: { open: true },
+    });
+
+    const before = (await (await call("/status")).json()) as StatusReport;
+    assert.equal(
+      before.totals.events,
+      before.matches.reduce((sum, match) => sum + match.eventCount, 0),
+    );
+
+    registry.remove(claim.match);
+    const after = (await (await call("/status")).json()) as StatusReport;
+    assert.equal(
+      after.totals.events,
+      after.matches.reduce((sum, match) => sum + match.eventCount, 0),
+    );
+  });
+
   it("uploads and downloads a redacted Client log per group", async () => {
     const first = await logon(ingestUrl, "status_a", statusASecret);
     const secret = first.matchSecret;

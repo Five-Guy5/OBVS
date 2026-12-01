@@ -82,6 +82,8 @@ export class Broadcaster {
 
   /** Send the current snapshot at once, then every change until unsubscribed. */
   subscribe(groupCode: string, subscriber: Subscriber): void {
+    // A fresh subscriber gets the current state; never charge it for an older event.
+    this.observability.clearPending(groupCode);
     let channel = this.#channels.get(groupCode);
 
     if (channel === undefined) {
@@ -190,6 +192,8 @@ export class Broadcaster {
         this.#schedule(groupCode);
       } else {
         this.#forgetIfUnused(groupCode);
+        // No subscriber will ever see this event; do not age its latency sample.
+        this.observability.clearPending(groupCode);
       }
     } catch (error) {
       console.error(`[broadcast] change error group=${groupCode}: ${errorMessage(error)}`);

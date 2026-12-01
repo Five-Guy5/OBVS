@@ -114,6 +114,38 @@ describe("observability log", () => {
     assert.deepEqual(observability.latency("group_a"), { lastMs: 42, averageMs: 42 });
   });
 
+  it("bounds per-group metrics while keeping pinned keys redactable", () => {
+    const observability = new Observability();
+    observability.addSecret("pinned-key", true);
+
+    for (let index = 0; index < 1_001; index += 1) {
+      observability.recordEvent(`group_${index}`, "shop", 1_000);
+    }
+
+    assert.equal(observability.eventCount("group_0"), 0);
+    assert.equal(observability.eventCount("group_1000"), 1);
+
+    // Even after many Match Secrets are registered, config keys stay pinned.
+    for (let index = 0; index < 600; index += 1) {
+      observability.addSecret(`match-secret-${index}`);
+    }
+    observability.log("error", "test.error", { message: "pinned-key" });
+    assert.doesNotMatch(JSON.stringify(observability.recent()), /pinned-key/);
+  });
+
+  it("reports warn-level failures as problems", () => {
+    const observability = new Observability();
+    observability.log("warn", "ingest.event-dropped", { message: "bad frame" });
+    observability.log("error", "ingest.apply", { message: "apply failed" });
+
+    const problems = observability.problemLogs(10);
+    assert.deepEqual(problems.map((entry) => entry.event), [
+      "ingest.event-dropped",
+      "ingest.apply",
+    ]);
+    assert.equal(observability.errorLogs(10).length, 1);
+  });
+
   it("keeps CV metrics bounded to the current pipeline report", () => {
     const observability = new Observability();
 

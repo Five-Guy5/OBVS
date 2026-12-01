@@ -37,6 +37,25 @@ test('keeps a bounded number of entries and a bounded text payload', () => {
   assert.ok(Buffer.byteLength(log.text(), 'utf8') <= 400);
 });
 
+test('clear drops previous lines when the group changes', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'obvs-client-log-'));
+  const file = join(directory, 'obvs-client.log');
+
+  try {
+    const log = createClientLog({ filePath: () => file });
+    log.record('info', 'old.group', 'group_1');
+    log.clear();
+    log.record('info', 'new.group', 'group_2');
+
+    assert.deepEqual(log.entries().map((entry) => entry.event), ['new.group']);
+    assert.doesNotMatch(log.text(), /old\.group/);
+    assert.match(log.text(), /new\.group/);
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /old\.group/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('writes JSON Lines to the Client log file', () => {
   const directory = mkdtempSync(join(tmpdir(), 'obvs-client-log-'));
   const file = join(directory, 'obvs-client.log');

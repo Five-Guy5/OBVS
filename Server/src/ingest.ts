@@ -70,7 +70,7 @@ export function startIngestServer(
       maxPayload: config.maxPayloadBytes ?? DEFAULT_MAX_PAYLOAD_BYTES,
     });
     const limiter = new LogonLimiter();
-    observability.addSecret(config.authKey);
+    observability.addSecret(config.authKey, true);
 
     server.once("error", reject);
     server.once("listening", () => {

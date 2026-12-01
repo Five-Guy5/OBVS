@@ -40,6 +40,8 @@ const RATE_WINDOW_SECONDS = 10;
 const MAX_LATENCY_SAMPLES = 50;
 const MAX_MESSAGE_CHARS = 2_000;
 const MAX_CLIENT_LOG_BYTES = 256 * 1024;
+const MAX_SECRETS = 500;
+const MAX_TRACKED_GROUPS = 1_000;
 const REDACTED = "[redacted]";
 const SECRET_KEYS = new Set([
   "authkey",
@@ -92,6 +94,7 @@ export class Observability {
   readonly #pendingEvents = new Map<string, PendingEvent>();
   readonly #latencies = new Map<string, LatencySample[]>();
   readonly #clientLogs = new Map<string, ClientLogRecord>();
+  readonly #pinnedSecrets = new Set<string>();
   readonly #secrets = new Set<string>();
   #cvMetrics: CvMetrics | null = null;
   #totalEvents = 0;
@@ -102,11 +105,32 @@ export class Observability {
   }
 
   /** Register an auth key or Match Secret so every later log entry can scrub it. */
-  // Secrets stay for the process lifetime; a few dozen bytes per Match is cheap insurance.
-  addSecret(secret: string | null | undefined): void {
-    if (typeof secret === "string" && secret.length > 0) {
-      this.#secrets.add(secret);
+  // Config keys are pinned; Match Secrets are bounded so open ingest cannot grow memory forever.
+  addSecret(secret: string | null | undefined, pin = false): void {
+    if (typeof secret !== "string" || secret.length === 0) {
+      return;
     }
+
+    if (pin) {
+      this.#pinnedSecrets.add(secret);
+      return;
+    }
+
+    if (this.#pinnedSecrets.has(secret) || this.#secrets.has(secret)) {
+      return;
+    }
+
+    this.#secrets.add(secret);
+
+    while (this.#secrets.size > MAX_SECRETS) {
+      const oldest = this.#secrets.values().next().value;
+      if (oldest === undefined) break;
+      this.#secrets.delete(oldest);
+    }
+  }
+
+  #knownSecrets(): string[] {
+    return [...this.#pinnedSecrets, ...this.#secrets];
   }
 
   /** Add one structured log line, redacting secrets before it is stored. */
@@ -115,7 +139,7 @@ export class Observability {
     event: string,
     options: { groupCode?: string | null; message?: string; data?: unknown; at?: string } = {},
   ): ObservabilityLog {
-    const secrets = [...this.#secrets];
+    const secrets = this.#knownSecrets();
     const entry: ObservabilityLog = {
       at: options.at ?? new Date().toISOString(),
       level,
@@ -167,18 +191,19 @@ export class Observability {
         entry,
         types: new Map([[type, 1]]),
       });
-      return;
+    } else {
+      window.count += 1;
+      window.types.set(type, (window.types.get(type) ?? 0) + 1);
+
+      if (typeof window.entry.data === "object" && window.entry.data !== null) {
+        const data = window.entry.data as Record<string, unknown>;
+        data.count = window.count;
+        data.types = Object.fromEntries(window.types);
+        data.total = total;
+      }
     }
 
-    window.count += 1;
-    window.types.set(type, (window.types.get(type) ?? 0) + 1);
-
-    if (typeof window.entry.data === "object" && window.entry.data !== null) {
-      const data = window.entry.data as Record<string, unknown>;
-      data.count = window.count;
-      data.types = Object.fromEntries(window.types);
-      data.total = total;
-    }
+    this.#pruneGroups();
   }
 
   /** Events per second over the last ten seconds, for one group or all of them. */
@@ -205,6 +230,7 @@ export class Observability {
     if (!this.#pendingEvents.has(groupCode)) {
       this.#pendingEvents.set(groupCode, { at: atMs });
     }
+    this.#pruneGroups();
   }
 
   /** A push that changed nothing means the waiting events will never be broadcast. */
@@ -224,6 +250,7 @@ export class Observability {
     const samples = this.#latencies.get(groupCode) ?? [];
     samples.push({ ms: Math.max(0, atMs - pending.at), at: atMs });
     this.#latencies.set(groupCode, samples.slice(-MAX_LATENCY_SAMPLES));
+    this.#pruneGroups();
   }
 
   latency(groupCode?: string): LatencyView {
@@ -256,7 +283,7 @@ export class Observability {
     }
 
     const redacted = truncateUtf8(
-      replaceSecrets(text, [...this.#secrets, ...secrets]),
+      replaceSecrets(text, [...this.#knownSecrets(), ...secrets]),
       MAX_CLIENT_LOG_BYTES,
     );
     // Re-insert so the oldest group is also the least recently updated one.
@@ -290,7 +317,7 @@ export class Observability {
     return this.#cvMetrics === null ? null : { ...this.#cvMetrics };
   }
 
-  /** Newest matching lines first omitted; the response stays bounded by `limit`. */
+  /** Newest matching lines last; the response stays bounded by `limit`. */
   recent(query: LogQuery = {}): ObservabilityLog[] {
     const limit = Math.min(Math.max(query.limit ?? 100, 1), this.maxLogs);
     const matching = this.#logs.filter(
@@ -306,12 +333,36 @@ export class Observability {
     return this.recent({ level: "error", limit });
   }
 
+  /** Warnings are operational failures too; the dashboard needs both. */
+  problemLogs(limit = 20): ObservabilityLog[] {
+    return this.#logs
+      .filter((entry) => entry.level === "warn" || entry.level === "error")
+      .slice(-limit)
+      .map((entry) => structuredClone(entry));
+  }
+
   #pruneBuckets(currentSecond: number): void {
     const oldest = currentSecond - RATE_WINDOW_SECONDS;
 
     for (const second of this.#eventBuckets.keys()) {
       if (second < oldest) {
         this.#eventBuckets.delete(second);
+      }
+    }
+  }
+
+  /** Bound per-group metrics; open ingest must not grow these forever. */
+  #pruneGroups(): void {
+    for (const map of [
+      this.#groupEventCounts,
+      this.#eventLogWindows,
+      this.#latencies,
+      this.#pendingEvents,
+    ]) {
+      while (map.size > MAX_TRACKED_GROUPS) {
+        const oldest = map.keys().next().value;
+        if (oldest === undefined) break;
+        map.delete(oldest);
       }
     }
   }
