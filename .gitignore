@@ -3,6 +3,9 @@ dist/
 coverage/
 *.log
 gep-capture.jsonl
+# Saved group config and Series from local server runs
+/data/
+/Server/data/
 .DS_Store
 .env
 .env.*

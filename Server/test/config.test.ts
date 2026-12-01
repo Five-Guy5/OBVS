@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  DEFAULT_ADMIN_PORT,
   DEFAULT_BROADCAST_PORT,
+  DEFAULT_DATA_DIR,
   DEFAULT_MAX_SUBSCRIBERS,
   DEFAULT_PRODUCTION,
   loadConfig,
@@ -18,6 +20,25 @@ describe("server config", () => {
     assert.equal(config.maxSubscribers, DEFAULT_MAX_SUBSCRIBERS);
     assert.equal(config.authKey, null);
     assert.deepEqual(config.production, DEFAULT_PRODUCTION);
+    assert.equal(config.dataDir, DEFAULT_DATA_DIR);
+    assert.equal(config.adminPort, DEFAULT_ADMIN_PORT);
+    assert.equal(config.adminKey, null);
+  });
+
+  it("reads config API and storage settings from the environment", () => {
+    const config = loadConfig({
+      OBVS_ADMIN_PORT: "4002",
+      OBVS_ADMIN_KEY: "admin-secret",
+      OBVS_DATA_DIR: " /var/obvs ",
+    });
+
+    assert.equal(config.adminPort, 4002);
+    assert.equal(config.adminKey, "admin-secret");
+    assert.equal(config.dataDir, "/var/obvs");
+  });
+
+  it("treats a blank admin key as unset, leaving the config API off", () => {
+    assert.equal(loadConfig({ OBVS_ADMIN_KEY: "" }).adminKey, null);
   });
 
   it("reads broadcast settings from the environment", () => {
@@ -32,5 +53,6 @@ describe("server config", () => {
     assert.throws(() => loadConfig({ OBVS_BROADCAST_PORT: "abc" }), /OBVS_BROADCAST_PORT/);
     assert.throws(() => loadConfig({ OBVS_MAX_SUBSCRIBERS: "0" }), /OBVS_MAX_SUBSCRIBERS/);
     assert.throws(() => loadConfig({ OBVS_MAX_SUBSCRIBERS: "1.5" }), /OBVS_MAX_SUBSCRIBERS/);
+    assert.throws(() => loadConfig({ OBVS_ADMIN_PORT: "-1" }), /OBVS_ADMIN_PORT/);
   });
 });

@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { SeriesFormat, TeamId } from "@obvs/protocol";
+
+import {
+  isDecided,
+  newSeries,
+  seriesIdOf,
+  seriesState,
+  trackLiveMap,
+  type LiveMap,
+  type SeriesRecord,
+} from "../src/series.js";
+
+const NOW = "2026-01-01T00:00:00.000Z";
+
+function ended(key: string, winningTeamId: TeamId | null, map = `map-${key}`): LiveMap {
+  return { key, provisionalKey: `match-${key}`, map, running: false, ended: true, winningTeamId };
+}
+
+function running(key: string, map = `map-${key}`): LiveMap {
+  return { ...ended(key, null, map), running: true, ended: false };
+}
+
+/** Plays each map to its end, as the Broadcaster does event by event. */
+function play(format: SeriesFormat, winners: Array<TeamId | null>): SeriesRecord | null {
+  let record: SeriesRecord | null = null;
+
+  winners.forEach((winner, index) => {
+    record = trackLiveMap(record, running(`g${index}`), format, NOW);
+    record = trackLiveMap(record, ended(`g${index}`, winner), format, NOW);
+  });
+
+  return record;
+}
+
+describe("series decision", () => {
+  it("needs one, two, or three wins for BO1, BO3, and BO5", () => {
+    assert.equal(isDecided(play("BO1", [0])!.maps, "BO1"), true);
+    assert.equal(isDecided(play("BO3", [0])!.maps, "BO3"), false);
+    assert.equal(isDecided(play("BO3", [0, 0])!.maps, "BO3"), true);
+    assert.equal(isDecided(play("BO5", [1, 0, 1])!.maps, "BO5"), false);
+    assert.equal(isDecided(play("BO5", [1, 0, 1, 1])!.maps, "BO5"), true);
+  });
+
+  it("records a draw as a map with no winner", () => {
+    const record = play("BO1", [null])!;
+
+    assert.deepEqual(record.maps.map((map) => map.winningTeamId), [null]);
+    assert.deepEqual(seriesState("s", record.maps, "BO1", null).wins, [0, 0]);
+    assert.equal(isDecided(record.maps, "BO1"), true);
+  });
+
+  it("decides a level series once every map is played", () => {
+    const record = play("BO3", [0, null, 1])!;
+
+    assert.deepEqual(seriesState("s", record.maps, "BO3", null).wins, [1, 1]);
+    assert.equal(isDecided(record.maps, "BO3"), true);
+  });
+});
+
+describe("tracking the live map", () => {
+  it("saves nothing for a group until one of its maps ends", () => {
+    const idle: LiveMap = { ...running("g0"), running: false };
+
+    assert.equal(trackLiveMap(null, idle, "BO3", NOW), null);
+    assert.equal(trackLiveMap(null, running("g0"), "BO3", NOW), null);
+    assert.deepEqual(trackLiveMap(null, ended("g0", 1), "BO3", NOW), {
+      number: 1,
+      startedAt: NOW,
+      maps: [{ key: "g0", map: "map-g0", winningTeamId: 1, endedAt: NOW }],
+      closedKeys: [],
+    });
+  });
+
+  it("never counts a map from an earlier series again", () => {
+    const decided = play("BO1", [0])!;
+    const reset = newSeries(decided, NOW);
+
+    assert.deepEqual(reset.closedKeys, ["g0"]);
+    assert.equal(trackLiveMap(reset, ended("g0", 0), "BO1", NOW), reset);
+    assert.equal(trackLiveMap(reset, running("g0"), "BO1", NOW), reset);
+
+    const view = seriesState("s", reset.maps, "BO1", { key: "g0", map: "Haven" }, reset.closedKeys);
+    assert.deepEqual(view.maps, []);
+  });
+
+  it("returns the same record when nothing changed", () => {
+    const record = play("BO3", [0])!;
+
+    assert.equal(trackLiveMap(record, ended("g0", 0), "BO3", NOW), record);
+    assert.equal(trackLiveMap(record, running("g1"), "BO3", NOW), record);
+  });
+
+  it("corrects a map whose late events change the winner, keeping its end time", () => {
+    const record = play("BO3", [0])!;
+    const corrected = trackLiveMap(record, ended("g0", 1), "BO3", "2026-01-01T01:00:00.000Z")!;
+
+    assert.deepEqual(corrected.maps, [{ ...record.maps[0]!, winningTeamId: 1 }]);
+  });
+
+  it("opens the next series when a new game starts after a decided one", () => {
+    const decided = play("BO1", [0])!;
+    const next = trackLiveMap(decided, running("g1"), "BO1", NOW)!;
+
+    assert.equal(next.number, 2);
+    assert.deepEqual(next.maps, []);
+    assert.equal(seriesIdOf("group_1", decided), "series-group_1");
+    assert.equal(seriesIdOf("group_1", next), "series-group_1-2");
+  });
+
+  it("replaces a provisional result once the game id arrives", () => {
+    const provisional: LiveMap = { ...ended("g0", 0), key: "match-g0" };
+    const record = trackLiveMap(null, provisional, "BO3", NOW);
+    const keyed = trackLiveMap(record, ended("g0", 0), "BO3", NOW)!;
+
+    assert.deepEqual(keyed.maps.map((map) => map.key), ["g0"]);
+  });
+});
+
+describe("series snapshot view", () => {
+  it("shows the live map as undecided until it is recorded", () => {
+    const record = play("BO3", [0])!;
+    const state = seriesState("s", record.maps, "BO3", { key: "g1", map: "Bind" });
+
+    assert.deepEqual(state.maps, [
+      { map: "map-g0", winningTeamId: 0 },
+      { map: "Bind", winningTeamId: null },
+    ]);
+    assert.deepEqual(state.wins, [1, 0]);
+  });
+});

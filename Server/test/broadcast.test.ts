@@ -3,7 +3,12 @@ import { once } from "node:events";
 import { connect } from "node:net";
 import { after, before, describe, it } from "node:test";
 
-import { PROTOCOL_VERSION, type BroadcastSnapshot, type IngestEvent } from "@obvs/protocol";
+import {
+  PROTOCOL_VERSION,
+  type BroadcastSnapshot,
+  type IngestEvent,
+  type ProductionConfig,
+} from "@obvs/protocol";
 import { WebSocket, type WebSocketServer } from "ws";
 
 import {
@@ -211,8 +216,7 @@ describe("broadcaster", () => {
     broadcaster.close();
   });
 
-  it("records each map when one Match spans a series", () => {
-    const { registry, broadcaster } = setup();
+  function playMapThenStartNext(registry: MatchRegistry): void {
     const claim = registry.claim("group_1", observer);
     assert.ok(claim.ok);
 
@@ -226,6 +230,13 @@ describe("broadcaster", () => {
       capturedAt: "2026-01-01T00:10:00.000Z",
       payload: { matchId: "map-2", map: "Bind" },
     });
+  }
+
+  it("records each map when one Match spans a series", () => {
+    const registry = new MatchRegistry();
+    const production: ProductionConfig = { ...DEFAULT_PRODUCTION, seriesFormat: "BO3" };
+    const broadcaster = new Broadcaster(registry, { ...options, production });
+    playMapThenStartNext(registry);
 
     const snapshot = broadcaster.snapshot("group_1");
     assert.deepEqual(snapshot.series.maps, [
@@ -233,7 +244,20 @@ describe("broadcaster", () => {
       { map: "Bind", winningTeamId: null },
     ]);
     assert.deepEqual(snapshot.series.wins, [1, 0]);
+    assert.equal(snapshot.series.decided, false);
     assert.equal(snapshot.match?.running, true);
+    broadcaster.close();
+  });
+
+  it("opens the next series when a new map starts after a decided one", () => {
+    const { registry, broadcaster } = setup();
+    playMapThenStartNext(registry);
+
+    const snapshot = broadcaster.snapshot("group_1");
+    assert.equal(snapshot.series.seriesId, "series-group_1-2");
+    assert.deepEqual(snapshot.series.maps, [{ map: "Bind", winningTeamId: null }]);
+    assert.deepEqual(snapshot.series.wins, [0, 0]);
+    assert.equal(snapshot.series.decided, false);
     broadcaster.close();
   });
 
