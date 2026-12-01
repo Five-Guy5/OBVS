@@ -111,6 +111,16 @@ describe("logon", () => {
     assert.equal(resumed.response.matchSecret, match.secret);
   });
 
+  it("claims a new Match when no Match exists, even for a resume secret", () => {
+    const registry = new MatchRegistry();
+    const resumed = logon({ ...validRequest, matchSecret: "stale-secret" }, config(), registry);
+
+    assert.equal(resumed.response.accepted, true);
+    assert.ok(resumed.match);
+    assert.notEqual(resumed.response.matchSecret, "stale-secret");
+    assert.equal(registry.get("group_1"), resumed.match);
+  });
+
   it("rejects a wrong or missing secret while a Match exists", () => {
     const registry = new MatchRegistry();
     const first = logon(validRequest, config(), registry);

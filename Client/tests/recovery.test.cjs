@@ -6,7 +6,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { Session } = require('../dist/session.js');
 const { createFileOutbox } = require('../dist/outbox.js');
 const H = require('./helpers/ingest-harness.cjs');
 
@@ -28,9 +27,10 @@ test('AC.1: a 60 s outage flushes every event in capture order with no duplicate
   h.ingest.dropConnections();
   assert.equal(h.session.status.state, 'reconnecting');
 
-  for (let i = 0; i < 12; i += 1) {         // one event every 5 s for 60 s
+  for (let i = 0; i < 12; i += 1) {         // one hotkey + one GEP update every 5 s for 60 s
     h.advance(5_000);
     assert.equal(h.session.emitManual('spike_planted'), 'queued');
+    h.session.handleInfo({ feature: 'me', key: 'health', value: String(i) });
   }
   assert.equal(h.session.status.state, 'reconnecting', 'still down: nothing may be reported live');
 
@@ -181,24 +181,40 @@ test('S.2.3 / 4a: a wrong Match Secret on a live Match is rejected with a visibl
   assert.deepEqual(outbox.last(), { cleared: true });
 });
 
-test('4b: a Server restart mid-outage ends the resume and discards the secret', (t) => {
+test('S.2.3 / 4a: a logon without a Match Secret is rejected while a Match is live', (t) => {
   useFakeClock(t);
-  const outbox = new H.SpyOutbox();
-  const h = H.createHarness({ t, outbox });
-  h.goLive();
-  h.ingest.restart();                            // memory-only state is gone (S.1.3)
-  assert.equal(h.session.status.state, 'reconnecting');
+  const h = H.createHarness({ t });
+  h.ingest.match = { secret: 'the-real-secret' };
+  h.session.connect();
+  h.net.settle();
 
-  h.advance(1_000);
   assert.equal(h.session.status.state, 'idle');
   assert.equal(h.session.status.error, H.MATCH_SECRET_REJECTION);
   const count = h.net.sockets.length;
   h.advance(60_000);
-  assert.equal(h.net.sockets.length, count, 'stopped retrying');
+  assert.equal(h.net.sockets.length, count, 'a missing secret is not retried');
+});
 
-  h.session.connect();
-  h.net.settle();
-  assert.equal('matchSecret' in h.ingest.logons.at(-1), false, 'secret discarded');
+test('4b: a Server restart resumes into a fresh Match rebuilt from the outbox', (t) => {
+  useFakeClock(t);
+  const outbox = new H.SpyOutbox();
+  const h = H.createHarness({ t, outbox });
+  h.goLive();
+  const oldSecret = h.ingest.issued[0];
+  assert.equal(h.session.emitManual('timeout_left'), 'sent');
+  assert.equal(h.session.emitManual('timeout_right'), 'sent');
+  const buffered = outbox.last().eventIds;
+
+  h.ingest.restart();                            // memory-only state is gone (S.1.3)
+  assert.equal(h.session.status.state, 'reconnecting');
+
+  h.advance(1_000);
+  assert.equal(h.session.status.state, 'live', 'the Client resumes into a new Match');
+  assert.notEqual(h.ingest.match.secret, oldSecret);
+  assert.equal(h.ingest.logons.at(-1).matchSecret, oldSecret, 'the resume carried the old secret');
+  assert.equal(outbox.last().matchSecret, h.ingest.match.secret, 'the Client adopts the new secret');
+  assert.deepEqual(ids(h.ingest.applied()), buffered, 'the outbox rebuilt the Match in order');
+  assert.equal(h.ingest.byId.size, buffered.length, 'zero duplicates after the restart replay');
 });
 
 test('3b: the Match ending during an outage stops retrying and discards the secret', (t) => {
@@ -221,6 +237,23 @@ test('3b: the Match ending during an outage stops retrying and discards the secr
   h.session.connect();
   h.net.settle();
   assert.equal('matchSecret' in h.ingest.logons.at(-1), false);
+});
+
+test('3a: events older than ten minutes are dropped and the Observer is warned', (t) => {
+  useFakeClock(t);
+  const outbox = new H.SpyOutbox();
+  const h = H.createHarness({ t, outbox });
+  h.goLive();
+  h.session.emitManual('timeout_left');
+  const oldId = outbox.last().eventIds.at(-1);
+  assert.ok(oldId);
+
+  h.advance(11 * 60_000, 60_000);
+  h.session.emitManual('timeout_right');
+
+  assert.equal(outbox.last().eventIds.includes(oldId), false, 'the expired event is gone');
+  assert.equal(outbox.last().eventIds.length, 1, 'only the fresh event remains');
+  assert.match(h.session.status.warning, /dropped/i);
 });
 
 test('a half-open old socket is retried a bounded number of times, then the secret is kept', (t) => {
@@ -328,21 +361,36 @@ test('restart while the ingest is still down: retries with backoff, resumes with
   });
 });
 
-test('restart after the Match ended: rejected resume clears the file on disk', async () => {
+test('restart with no live Match rebuilds it from the outbox on disk', async () => {
   await withOutboxFile(async (file, open) => {
     const ingest = new H.FakeIngest();
     await crashDuringOutage(open, ingest);
+    const oldSecret = ingest.issued[0];
+    const storedBefore = await open().load();
     ingest.restart();                                         // Match no longer live Server-side
 
     const store = open();
     const second = H.createHarness({ ingest, outbox: store });
-    second.session.restore(await store.load());
+    second.session.restore(storedBefore);
     second.session.resume();
     second.net.settle();
 
-    assert.equal(second.session.status.state, 'idle');
-    assert.equal(second.session.status.error, H.MATCH_SECRET_REJECTION);
+    assert.equal(second.session.status.state, 'live');
+    assert.equal(ingest.logons.at(-1).matchSecret, oldSecret, 'the resume carried the old secret');
+    assert.notEqual(ingest.match.secret, oldSecret, 'the Server issued a new secret for the new Match');
+    assert.deepEqual(
+      ids(ingest.applied()),
+      storedBefore.events.map((event) => event.eventId),
+      'the buffered history was replayed into the new Match'
+    );
+
     await store.flush();
-    assert.equal(await open().load(), null, 'stale secret must not survive on disk');
+    const storedAfter = await open().load();
+    assert.equal(storedAfter.matchSecret, ingest.match.secret, 'the new secret is persisted');
+    assert.deepEqual(
+      storedAfter.events.map((event) => event.eventId),
+      storedBefore.events.map((event) => event.eventId)
+    );
+    second.session.disconnect();
   });
 });

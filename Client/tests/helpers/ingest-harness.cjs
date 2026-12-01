@@ -5,8 +5,9 @@
 //   S.1.2  events applied in capture-timestamp order, duplicates dropped by eventId
 //   S.1.3  live Match state is memory-only (restart() wipes it)
 //   S.2.3  same group code + wrong/absent Match Secret while the Match is live is rejected
-// It is a MODEL, not the real Server. When the Server lands, swap it for the real
-// thing behind the same createSocket seam.
+//   logon  a group code with no live Match is claimed as a new Match, even when the
+//          logon carries a Match Secret from a previous process (Server/src/ingest.ts)
+// It is a MODEL of Server/src/ingest.ts; keep it in sync with the real logon/replay rules.
 
 const { Session } = require('../../dist/session.js');
 
@@ -91,11 +92,8 @@ class FakeIngest {
       return socket.receive({ accepted: false, reason: OTHER_OBSERVER_REJECTION });
     }
     if (this.match === null) {
-      // ASSUMPTION: a resume against a Server with no live Match is rejected with the
-      // Match Secret reason (alternate flows 4a/4b). Confirm against the real Server.
-      if (frame.matchSecret !== undefined) {
-        return socket.receive({ accepted: false, reason: MATCH_SECRET_REJECTION });
-      }
+      // The real Server claims a new Match when the group code has none; a supplied
+      // Match Secret is not compared because there is no Match to compare it with.
       this.match = { secret: this.#newSecret() };
     } else if (frame.matchSecret !== this.match.secret) {
       return socket.receive({ accepted: false, reason: MATCH_SECRET_REJECTION });

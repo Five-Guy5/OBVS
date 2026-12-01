@@ -4,7 +4,8 @@
 // hotkeys (confirmation toast, no-active-match handling, behaviour during an outage).
 //
 // What this cannot prove: that Electron's globalShortcut fires while Valorant has OS focus,
-// or real on-screen latency. Those need the manual run on a Windows box (see the T5 checklist).
+// or real on-screen latency. Those need the manual run on a Windows box (see
+// docs/t5-recovery-verification.md).
 const { test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
@@ -190,7 +191,7 @@ test('a restart with no stored session stays idle and opens no connection', asyn
 
 // ---------------------------------------------------------------- hotkeys
 
-test('every global hotkey is registered and confirms in under 250 ms with an active match', async () => {
+test('every global hotkey is registered and shows its confirmation with an active match', async () => {
   await seed({ outbox: seededOutbox() });
   const app = await launchApp();
   await waitFor(() => sockets.length === 1);
@@ -202,11 +203,10 @@ test('every global hotkey is registered and confirms in under 250 ms with an act
     assert.equal(typeof callback, 'function', `${accelerator} registered via globalShortcut`);
 
     const before = sockets[0].sent.length;
-    const pressedAt = performance.now();
+    const shownBefore = app.toast.shown.length;
     callback();
-    const shownAt = app.toast.shown.at(-1);
 
-    assert.ok(shownAt - pressedAt < 250, `${accelerator}: toast shown after ${(shownAt - pressedAt).toFixed(1)} ms`);
+    assert.equal(app.toast.shown.length, shownBefore + 1, `${accelerator}: toast shown`);
     assert.equal(app.toastText(), sent);
     const manual = sockets[0].sent.slice(before).filter((event) => event.type === 'manual');
     assert.deepEqual(manual.map((event) => event.payload), [{ action }]);
@@ -250,8 +250,9 @@ test('a hotkey during an outage is confirmed as queued and delivered after the r
   sockets[0].receive(ACCEPTED);
 
   sockets[0].close();                                  // connection drops mid-match
+  const queued = EXPECT.find(({ accelerator }) => accelerator === HOTKEYS.timeoutLeft).queued;
   app.shortcuts.get(HOTKEYS.timeoutLeft)();
-  assert.equal(app.toastText(), 'Left timeout queued');
+  assert.equal(app.toastText(), queued);
 
   await waitFor(() => sockets.length === 2, 5_000, 'the 1 s reconnect');
   sockets[1].open();

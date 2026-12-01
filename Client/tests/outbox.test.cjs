@@ -43,8 +43,11 @@ test('persists and reloads the ordered outbox and match secret', async () => {
     assert.equal(loaded.matchSecret, 'secret-1');
     assert.deepEqual(loaded.events.map((entry) => entry.eventId), ['a', 'b']);
 
-    const stat = await fs.stat(file);
-    assert.equal(stat.mode & 0o777, 0o600, 'outbox must stay owner-only');
+    // Windows does not expose POSIX mode bits; the per-user profile ACL is the guard there.
+    if (process.platform !== 'win32') {
+      const stat = await fs.stat(file);
+      assert.equal(stat.mode & 0o777, 0o600, 'outbox must stay owner-only');
+    }
 
     store.clear();
     await store.flush();
