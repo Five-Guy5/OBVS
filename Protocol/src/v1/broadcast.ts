@@ -85,6 +85,31 @@ export interface MatchThresholds {
   overtimeFromRound: number | null;
 }
 
+/** An active tactical timeout, counted against the calling team. */
+export interface TacticalTimeoutPause {
+  kind: "timeout";
+  teamId: TeamId;
+  /** production.timeout.durationMs when the timeout started. */
+  durationMs: number;
+  startedAt: string;
+  endsAt: string;
+  /** Milliseconds left when the snapshot was generated; expired pauses are absent. */
+  remainingMs: number;
+}
+
+/** A tech pause has no timer; it ends on toggle, round end, or match end. */
+export interface TechPause {
+  kind: "tech";
+  /** A tech pause belongs to no team. */
+  teamId: null;
+  startedAt: string;
+}
+
+export type MatchPause = TacticalTimeoutPause | TechPause;
+
+/** Match state before the snapshot computes the remaining time (server-side only). */
+export type PauseState = Omit<TacticalTimeoutPause, "remainingMs"> | TechPause;
+
 export interface MatchSnapshot {
   running: boolean;
   map: string | null;
@@ -92,6 +117,10 @@ export interface MatchSnapshot {
   round: RoundState;
   spike: SpikeState | null;
   thresholds: MatchThresholds;
+  /** Active timeout or tech pause; null when play is not paused. */
+  pause: MatchPause | null;
+  /** Tactical timeouts used on this map, indexed by TeamId. */
+  timeoutsUsed: [number, number];
   teams: TeamTuple;
   availability: FieldAvailabilityMap<MatchField>;
 }

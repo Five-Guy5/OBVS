@@ -4,8 +4,10 @@ import {
   isSupportedIngestVersion,
   type IngestEvent,
   type IngestEventType,
+  type TimeoutConfig,
 } from "@obvs/protocol";
 
+import { DEFAULT_PRODUCTION } from "./config.js";
 import { payloadError } from "./payload.js";
 import { applyEvent, initialMatchState, replay, type MatchState } from "./state.js";
 
@@ -57,14 +59,17 @@ export class Match {
   #lastActivityAtMs = Date.now();
   #state = initialMatchState();
   readonly #onChange: () => void;
+  readonly #timeout: TimeoutConfig;
 
   /** `onChange` runs after every appended event so Broadcast can push the change. */
   constructor(
     readonly groupCode: string,
     readonly observer: ObserverInfo,
     onChange: () => void = () => {},
+    timeout: TimeoutConfig = DEFAULT_PRODUCTION.timeout,
   ) {
     this.#onChange = onChange;
+    this.#timeout = timeout;
   }
 
   /** Events in capture-timestamp order; ties keep arrival order. */
@@ -114,8 +119,11 @@ export class Match {
     // State is computed before the event is stored, so a throw leaves the Match intact.
     const state =
       index === this.#events.length
-        ? applyEvent(this.#state, event)
-        : replay([...this.#events.slice(0, index), event, ...this.#events.slice(index)]);
+        ? applyEvent(this.#state, event, this.#timeout)
+        : replay(
+            [...this.#events.slice(0, index), event, ...this.#events.slice(index)],
+            this.#timeout,
+          );
 
     this.#events.splice(index, 0, event);
     this.#capturedAtMs.splice(index, 0, capturedAtMs);

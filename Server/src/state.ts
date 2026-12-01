@@ -9,9 +9,13 @@ import type {
   PlayerWeapon,
   RoundResult,
   RoundState,
+  PauseState,
   SpikeState,
   TeamId,
+  TimeoutConfig,
 } from "@obvs/protocol";
+
+import { DEFAULT_PRODUCTION } from "./config.js";
 
 export interface PlayerState {
   puuid: string;
@@ -41,6 +45,10 @@ export interface MatchState {
   gameMode: string | null;
   round: RoundState;
   spike: SpikeState | null;
+  /** Active manual pause; null when play is running. */
+  pause: PauseState | null;
+  /** Tactical timeouts used on this map, indexed by TeamId. */
+  timeoutsUsed: [number, number];
   /** Indexed by TeamId. */
   roundsWon: [number, number];
   roundHistory: RoundResult[];
@@ -62,6 +70,8 @@ export function initialMatchState(): MatchState {
     gameMode: null,
     round: { number: 0, phase: "shopping" },
     spike: null,
+    pause: null,
+    timeoutsUsed: [0, 0],
     roundsWon: [0, 0],
     roundHistory: [],
     players: {},
@@ -71,17 +81,32 @@ export function initialMatchState(): MatchState {
   };
 }
 
+const DEFAULT_TIMEOUT: TimeoutConfig = DEFAULT_PRODUCTION.timeout;
+
 /** Rebuild state from events already in capture-timestamp order. */
-export function replay(events: readonly IngestEvent[]): MatchState {
-  return events.reduce(applyEvent, initialMatchState());
+export function replay(
+  events: readonly IngestEvent[],
+  timeout: TimeoutConfig = DEFAULT_TIMEOUT,
+): MatchState {
+  return events.reduce((state, event) => applyEvent(state, event, timeout), initialMatchState());
 }
 
 /**
  * Pure reducer: the same state and event always give the same result, and the
  * input state is never mutated. Timestamps come from the event, not the clock.
  */
-export function applyEvent(state: MatchState, event: IngestEvent): MatchState {
+export function applyEvent(
+  input: MatchState,
+  event: IngestEvent,
+  timeout: TimeoutConfig = DEFAULT_TIMEOUT,
+): MatchState {
   const at = event.capturedAt;
+  const atMs = Date.parse(at);
+  // A tactical timeout also ends on the clock, even when no event marks the resume.
+  const state =
+    input.pause?.kind === "timeout" && Date.parse(input.pause.endsAt) <= atMs
+      ? { ...input, pause: null }
+      : input;
 
   switch (event.type) {
     case "match.info": {
@@ -127,11 +152,15 @@ export function applyEvent(state: MatchState, event: IngestEvent): MatchState {
     case "round": {
       const round = { number: event.payload.number, phase: event.payload.phase };
       const newRound = round.number !== state.round.number;
+      // A pause never outlives its round; a new one or the end phase releases it.
+      const roundEnded =
+        newRound || event.payload.phase === "end" || event.payload.phase === "game_end";
 
       return {
         ...state,
         running: !state.ended,
         round,
+        pause: roundEnded ? null : state.pause,
         // The spike and alive flags belong to one round; a new round starts unknown.
         spike: newRound ? null : state.spike,
         players: newRound ? resetPlayersAlive(state.players) : state.players,
@@ -236,23 +265,68 @@ export function applyEvent(state: MatchState, event: IngestEvent): MatchState {
     case "observing":
       return { ...state, observedPuuid: event.payload.puuid, observedAt: at };
 
-    case "manual":
-      if (event.payload.action === "spike_planted") {
-        return {
-          ...state,
-          spike: { status: "planted", site: state.spike?.site ?? null },
-          availability: { ...state.availability, spike: { source: "manual", updatedAt: at } },
-        };
+    case "manual": {
+      // Manual corrections stop at the final screen; a late hotkey must not reopen a pause.
+      if (state.ended) {
+        return state;
       }
 
-      // Pause and timeout controls are not part of the snapshot yet.
-      return state;
+      switch (event.payload.action) {
+        case "spike_planted":
+          return {
+            ...state,
+            spike: { status: "planted", site: state.spike?.site ?? null },
+            availability: { ...state.availability, spike: { source: "manual", updatedAt: at } },
+          };
+
+        case "tech_pause_toggle": {
+          if (state.pause?.kind === "tech") {
+            return { ...state, pause: null };
+          }
+
+          // A running tactical timeout keeps its clock; the toggle only starts a tech pause.
+          return state.pause === null
+            ? { ...state, pause: { kind: "tech", teamId: null, startedAt: at } }
+            : state;
+        }
+
+        case "timeout_left":
+        case "timeout_right": {
+          const teamId: TeamId = event.payload.action === "timeout_left" ? 0 : 1;
+
+          // One pause at a time, and only as many timeouts as the group's config allows.
+          if (state.pause !== null || state.timeoutsUsed[teamId] >= timeout.countsPerTeam) {
+            return state;
+          }
+
+          const timeoutsUsed: [number, number] = [...state.timeoutsUsed];
+          timeoutsUsed[teamId] += 1;
+
+          return {
+            ...state,
+            pause: {
+              kind: "timeout",
+              teamId,
+              durationMs: timeout.durationMs,
+              startedAt: at,
+              endsAt: new Date(atMs + timeout.durationMs).toISOString(),
+            },
+            timeoutsUsed,
+          };
+        }
+
+        // Unknown actions must not fall through and end the Match.
+        default:
+          return state;
+      }
+    }
 
     case "match.end":
       return {
         ...state,
         running: false,
         ended: true,
+        pause: null,
         // GEP gives the Client no winner, so it sends null (C.1); the final score decides it.
         winningTeamId: event.payload.winningTeamId ?? scoreLeader(state.roundsWon),
       };

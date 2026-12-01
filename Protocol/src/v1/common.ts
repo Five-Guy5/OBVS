@@ -59,6 +59,12 @@ export type MatchField = "map" | "gameMode" | "round" | "spike";
 
 export type SeriesFormat = "BO1" | "BO3" | "BO5";
 
+/** Tactical-timeout limits from the production config. */
+export interface TimeoutConfig {
+  durationMs: number;
+  countsPerTeam: number;
+}
+
 export type RoundWinReason =
   | "detonated"
   | "defused"
@@ -113,10 +119,7 @@ export interface ProductionConfig {
   /** Indexed by TeamId. */
   teams: [TeamConfig, TeamConfig];
   seriesFormat: SeriesFormat;
-  timeout: {
-    durationMs: number;
-    countsPerTeam: number;
-  };
+  timeout: TimeoutConfig;
   sponsors: Sponsor[];
   watermark: {
     text: string;
