@@ -67,9 +67,10 @@ lock it out for a minute (requests with no key at all are refused but not counte
 is pushed to that group's Broadcast subscribers at once. Browser pages may call the API only from
 origins listed in `OBVS_ADMIN_ORIGINS` (comma-separated, such as `http://localhost:5173`); any
 other origin is refused before its key is checked, so a web page cannot lock the admin out. Scripts
-and `curl` send no origin and are unaffected. At most 1000 groups can have saved config; groups that
-only have a Series are capped at 500 separately, oldest evicted first, so ingest never blocks admin
-edits.
+and `curl` send no origin and are unaffected. At most 1000 groups can have saved config. Groups
+without saved config can keep a Series for at most 500 group codes; past that, new ones are not
+saved (their live Broadcast still works) and nothing already saved is ever deleted. Configure a
+group to guarantee its Series is kept, and use `DELETE /groups/<code>/series` to clear unused ones.
 
 | Method and path | Purpose |
 | --- | --- |

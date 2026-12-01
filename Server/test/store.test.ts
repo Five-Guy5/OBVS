@@ -163,7 +163,7 @@ describe("group store", () => {
     assert.equal(store.setProduction("group_0", DEFAULT_PRODUCTION, NOW), "updated");
   });
 
-  it("evicts the oldest Series-only group so ingest never blocks admin config", () => {
+  it("caps unconfigured Series without deleting any, and never caps configured groups", () => {
     const store = new GroupStore(dataDir, DEFAULT_PRODUCTION);
     const series = (key: string) => ({
       number: 1,
@@ -171,17 +171,20 @@ describe("group store", () => {
       maps: [{ key, map: "Haven", winningTeamId: 0 as const, endedAt: NOW }],
       closedKeys: [],
     });
+    store.setProduction("real_group", production, NOW);
 
     // Anyone can create these through open ingest by ending a map under a new group code.
-    for (let index = 0; index < 501; index += 1) {
+    for (let index = 0; index < 500; index += 1) {
       store.updateSeries(`junk_${index}`, () => series(`g${index}`));
     }
 
-    assert.equal(store.has("junk_0"), false);
-    assert.equal(store.has("junk_1"), true);
-    assert.equal(store.has("junk_500"), true);
-    assert.equal(groupFiles().includes(fileNameOf("junk_0")), false);
-    assert.equal(store.setProduction("real_group", production, NOW), "created");
+    assert.throws(() => store.updateSeries("junk_500", () => series("g500")), StoreFullError);
+    assert.equal(store.has("junk_0"), true);
+    assert.ok(groupFiles().includes(fileNameOf("junk_0")));
+
+    // An admin-configured group still records its Series and new groups can still be configured.
+    assert.equal(store.updateSeries("real_group", () => series("real")), true);
+    assert.equal(store.setProduction("another_group", production, NOW), "created");
   });
 
   it("tells listeners about every saved change", () => {
