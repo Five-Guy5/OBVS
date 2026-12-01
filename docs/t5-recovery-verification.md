@@ -135,6 +135,12 @@ previous bindings active.
    Client or Server logs. The outbox is `outbox.json` in the Electron userData
    folder, next to `settings.json` (on Windows usually under `%APPDATA%`).
 
+## Starting the next match
+
+After a match ends, the same group code is reusable. The Client discards the
+old secret at match end, and the next logon replaces the ended Match with a
+fresh one. No Server restart or new group code is needed.
+
 ## Evidence
 
 Record the date, Windows version, Valorant build, Client commit, and result.

@@ -38,6 +38,16 @@ function shopFrame(eventId: string, capturedAt: string): string {
   });
 }
 
+function matchEndFrame(eventId: string, capturedAt: string): string {
+  return JSON.stringify({
+    protocolVersion: PROTOCOL_VERSION,
+    eventId,
+    type: "match.end",
+    capturedAt,
+    payload: { winningTeamId: null },
+  });
+}
+
 async function connect(): Promise<WebSocket> {
   const socket = new WebSocket(url);
   await once(socket, "open");
@@ -140,6 +150,29 @@ describe("ingest WebSocket", () => {
     assert.equal(resumed.matchSecret, firstResponse.matchSecret);
     assert.deepEqual(registry.get("ws_single")?.events.map((event) => event.eventId), ["e1"]);
     third.close();
+  });
+
+  it("lets the next match claim a group code after match.end", async () => {
+    const first = await connect();
+    const firstResponse = await logonOn(first, logonFrame("ws_ended"));
+    assert.ok(firstResponse.accepted);
+    const oldMatchId = registry.get("ws_ended")?.matchId;
+
+    first.send(matchEndFrame("end-1", "2026-01-01T00:01:00Z"));
+    await waitFor(() => registry.get("ws_ended")?.state.ended === true);
+
+    const closed = once(first, "close");
+    first.close();
+    await closed;
+    await waitFor(() => registry.get("ws_ended")?.isConnected === false);
+
+    const next = await connect();
+    const nextResponse = await logonOn(next, logonFrame("ws_ended"));
+    assert.ok(nextResponse.accepted);
+    assert.notEqual(nextResponse.matchSecret, firstResponse.matchSecret);
+    assert.notEqual(registry.get("ws_ended")?.matchId, oldMatchId);
+    assert.equal(registry.get("ws_ended")?.state.ended, false);
+    next.close();
   });
 });
 
