@@ -15,7 +15,9 @@ has OS focus, and the visible 250 ms confirmation.
 ## Automated checks
 
 ```powershell
+git fetch origin
 git switch fix/t5-recovery-verification
+git pull --ff-only
 npm ci
 npm run build
 npm test
