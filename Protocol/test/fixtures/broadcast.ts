@@ -33,6 +33,8 @@ function player(
     ult: { points: 4, max: 7 },
     spikeCarrier: false,
     observed: false,
+    locked: true,
+    roundSpend: 1900,
     abilities: [
       { slot: "C", charges: 1 },
       { slot: "Q", charges: 2 },
@@ -127,6 +129,8 @@ const teamOnePlayers: PlayerTuple = [
     ult: null,
     spikeCarrier: null,
     observed: null,
+    locked: null,
+    roundSpend: null,
     abilities: null,
     resources: null,
     availability: {},
@@ -189,6 +193,7 @@ export const idleSnapshot = {
   },
   production,
   capabilities,
+  display: { flipSides: false },
 } satisfies BroadcastSnapshot;
 
 /** A live Match with full player, series, config, and capability data (S.3). */
@@ -202,7 +207,14 @@ export const fullSnapshot = {
     running: true,
     map: "Haven",
     gameMode: "Standard",
-    round: { number: 6, phase: "combat" },
+    scene: "in_game",
+    round: {
+      number: 6,
+      phase: "combat",
+      phaseEndsAt: "2026-01-01T00:21:20.000Z",
+      roundStartsAt: "2026-01-01T00:19:40.000Z",
+      buyStartsAt: null,
+    },
     spike: { status: "planted", site: "A" },
     thresholds: { switchAfterRound: 12, overtimeFromRound: 25 },
     pause: {
@@ -237,4 +249,5 @@ export const fullSnapshot = {
   },
   production,
   capabilities,
+  display: { flipSides: false },
 } satisfies BroadcastSnapshot;

@@ -42,10 +42,13 @@ development. `OBVS_MAX_PAYLOAD_BYTES` defaults to `8388608`, and `OBVS_IDLE_TIME
 Frontends subscribe to Broadcast on a separate port, `OBVS_BROADCAST_PORT` (default `3001`), with
 the group code in the query string: `ws://localhost:3001/?groupCode=obvs-demo`. Each subscriber
 gets the full snapshot immediately, then a full snapshot on every change, at most 10 per second.
-Broadcast is read-only and needs no key, and snapshots never carry the auth key or Match Secret.
-`OBVS_HOST` binds every port. `OBVS_MAX_SUBSCRIBERS` caps open subscriber sockets (default `256`).
-Frontends never need to send anything, so inbound Broadcast frames are capped at 1 KiB, and a
-subscriber more than 4 MiB behind is dropped so it reconnects with a fresh snapshot. Ingest checks
+Broadcast needs no key, and snapshots never carry the auth key or Match Secret. It is read-only
+except for two small control frames: `{"type":"display.flip"}` toggles the cosmetic left/right
+overlay order, and `{"type":"ping"}` returns `{"type":"pong"}`. Control frames are rate-limited and
+scoped by group code; the flip is not a security boundary. `OBVS_HOST` binds every port.
+`OBVS_MAX_SUBSCRIBERS` caps open subscriber sockets (default `256`). Inbound Broadcast frames are
+capped at 1 KiB, and a subscriber more than 4 MiB behind is dropped so it reconnects with a fresh
+snapshot. Ingest checks
 every payload field Match state reads and drops a malformed event without ending the Match. Each
 endpoint logs one `[ingest]`, `[broadcast]`, or `[admin]` line per connection, logon, subscription,
 push, and request, and Ctrl+C shuts down cleanly.
@@ -137,10 +140,13 @@ breaks every TypeScript consumer that uses the changed shape in the same build.
 - `PROTOCOL_VERSION` is the wire version (currently `1`), separate from the package version.
 - `SUPPORTED_INGEST_VERSIONS` lists the schema versions the server accepts. The chosen server stack
   must gate logons on that list before parsing an event.
-- When the wire format changes, add `Protocol/src/v2/`, keep the previous version in the supported
-  list, and let `@obvs/protocol` re-export the current shapes. Older schemas stay reachable as
-  `@obvs/protocol/v1`, `@obvs/protocol/v2`, and so on. The event format is versioned, and the server
-  must keep accepting at least the previous schema version.
+- Additive optional fields are allowed within a wire version; consumers must treat them as absent
+  when an older producer omits them. The live UI additions (`display`, `scene`, optional round
+  timing, `locked`, `roundSpend`, and `regen` armor) follow that rule and remain v1.
+- When a wire format change is breaking, add `Protocol/src/v2/`, keep the previous version in the
+  supported list, and let `@obvs/protocol` re-export the current shapes. Older schemas stay reachable
+  as `@obvs/protocol/v1`, `@obvs/protocol/v2`, and so on. The event format is versioned, and the
+  server must keep accepting at least the previous schema version.
 
 CI (`.github/workflows/ci.yml`) verifies the component layout, runs the protocol and workspace
 tests, and builds protocol, frontend, client, and server.

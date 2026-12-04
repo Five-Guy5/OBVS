@@ -4,6 +4,7 @@ import type {
   PlayerKda,
   PlayerUlt,
   RoundState,
+  Scene,
   SpikeSite,
   SpikeStatus,
   TeamId,
@@ -118,8 +119,6 @@ export interface ShopPayload {
 export interface ScoreboardScreenPayload {
   open: boolean;
 }
-
-export type Scene = "main_menu" | "agent_select" | "practice_range" | "in_game";
 
 export interface ScenePayload {
   scene: Scene;

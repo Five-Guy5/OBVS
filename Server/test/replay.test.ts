@@ -148,6 +148,7 @@ function snapshotOf(state: MatchState) {
     seriesResults: [],
     production: DEFAULT_PRODUCTION,
     capabilities: DEFAULT_CAPABILITIES,
+    display: { flipSides: false },
   });
 }
 
