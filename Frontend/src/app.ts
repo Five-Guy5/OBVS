@@ -1,14 +1,6 @@
 import type { BroadcastSnapshot } from "@obvs/protocol";
 
 import { SnapshotStore } from "./data/store.js";
-import {
-  agentSelectFixture,
-  idleFixture,
-  leaderboardFixture,
-  liveFixture,
-  techPauseFixture,
-  timeoutFixture,
-} from "./data/fixtures.js";
 import { resolveRoute, type Route } from "./router.js";
 import { autoswitchView } from "./state/timing.js";
 import { connectionBadge, configPanel } from "./components/states.js";
@@ -35,12 +27,14 @@ export class App {
     this.#route = resolveRoute(window.location.pathname);
 
     if (import.meta.env.DEV && fixtureName !== null) {
-      const fixture = loadFixture(fixtureName, flip);
-      this.#startStore(new SnapshotStore({
-        groupCode: fixture.groupCode,
-        serverUrl: "",
-        fixture,
-      }));
+      void import("./data/preview.js").then(({ loadFixture }) => {
+        const fixture = loadFixture(fixtureName, flip);
+        this.#startStore(new SnapshotStore({
+          groupCode: fixture.groupCode,
+          serverUrl: "",
+          fixture,
+        }));
+      });
       return;
     }
 
@@ -146,15 +140,3 @@ function defaultServerUrl(): string {
   return `${protocol}//${host}:3001`;
 }
 
-function loadFixture(name: string, flip: boolean): BroadcastSnapshot {
-  const fixtures: Record<string, BroadcastSnapshot> = {
-    idle: idleFixture,
-    live: liveFixture,
-    leaderboard: leaderboardFixture,
-    "agent-select": agentSelectFixture,
-    timeout: timeoutFixture,
-    tech: techPauseFixture,
-  };
-  const base = fixtures[name] ?? liveFixture;
-  return { ...base, display: { flipSides: flip } };
-}
