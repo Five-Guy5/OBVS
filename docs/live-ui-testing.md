@@ -1,0 +1,111 @@
+# Live UI manual verification
+
+All commands are Windows PowerShell, run from the repository root after `npm install`.
+
+## 1. Build and unit checks
+
+```powershell
+npm run build -w @obvs/protocol
+npm run typecheck
+npm run test
+```
+
+Expected: the full workspace test suite passes, including the new `Server/test/live-ui.test.ts` and `Frontend/test/selectors.test.ts`.
+
+## 2. Start the Server and Frontend
+
+Terminal A:
+
+```powershell
+$env:OBVS_HOST = '127.0.0.1'
+$env:OBVS_PORT = '3000'
+$env:OBVS_BROADCAST_PORT = '3001'
+$env:OBVS_AUTH_KEY = ''
+$env:OBVS_ADMIN_KEY = ''
+npm run dev -w @obvs/server
+```
+
+Terminal B:
+
+```powershell
+npm run dev -w @obvs/frontend -- --host 127.0.0.1 --port 5173
+```
+
+Open these URLs in a normal browser first. The page is a transparent 1920x1080 canvas; a browser shows it on white.
+
+- `http://127.0.0.1:5173/live?fixture=live`
+- `http://127.0.0.1:5173/leaderboard?fixture=leaderboard`
+- `http://127.0.0.1:5173/timeout?fixture=timeout`
+- `http://127.0.0.1:5173/timeout?fixture=tech`
+- `http://127.0.0.1:5173/agent-select?fixture=agent-select`
+- `http://127.0.0.1:5173/autoswitch?fixture=live`
+- `http://127.0.0.1:5173/autoswitch?fixture=idle`
+- `http://127.0.0.1:5173/live` (missing group code configuration state)
+
+Fixture URLs are development-only: production builds ignore `?fixture` and require `groupCode`.
+
+Add `&flip=1` to any fixture URL to preview the opposite columns.
+
+## 3. OBS browser source checks
+
+Add each route as a separate OBS Browser Source at 1920x1080:
+
+```text
+http://127.0.0.1:5173/live?groupCode=YOUR_GROUP
+http://127.0.0.1:5173/leaderboard?groupCode=YOUR_GROUP
+http://127.0.0.1:5173/agent-select?groupCode=YOUR_GROUP
+http://127.0.0.1:5173/timeout?groupCode=YOUR_GROUP
+http://127.0.0.1:5173/autoswitch?groupCode=YOUR_GROUP
+```
+
+For a remote server, append `&server=ws://SERVER:3001`. Use `wss://` when the page is HTTPS.
+
+Check:
+
+1. Transparent background, no scrollbars, no browser chrome.
+2. `/live`: topbar and five cards on each side; dead cards carry a `DEAD` text label; missing agent/weapon/armor/credits/KDA/ult render as designed placeholders, never `null`/`NaN` or broken images.
+3. `/leaderboard`: five economy rows per side; negative buy spend, credits, weapon, armor, KDA, and the segmented ult ring; missing player uses `PLAYER`, `—`, and `?`.
+4. `/timeout`: tactical timeout shows `TIMEOUT` and a 60s countdown; `?fixture=tech` or a tech pause shows `TECH PAUSE` and no countdown; no active pause shows `TIMEOUT` and `--:--`.
+5. `/agent-select`: ten centered cards; locked cards are full color with role icon and lock glyph; unlocked/no-pick cards are grayscale/undecided; Sage art is present.
+6. `/autoswitch`: starts on agent select when `scene=agent_select`/round 0; switches to timeout on a pause; shows the leaderboard during the post-round/buy window; starts its 3s crossfade 13s before combat and is fully live 10s before combat. Use `?fixture=leaderboard`: the timer starts at 20s, the fade begins around 7s, and by about 10s the leaderboard is gone.
+7. Press `f` in the OBS Interact window of one source. Every source subscribed to the same group flips left/right columns; colors, side labels, and the spike arrow stay tied to the actual side. Reload one source and confirm it inherits the flip from the next snapshot.
+8. Stop the Server. After the socket closes, the last frame stays visible and `SIGNAL LOST // RECONNECTING` appears. Start the Server again; the next snapshot clears the banner without reloading.
+9. Remove `groupCode` from the URL. The designed `GROUP CODE REQUIRED` panel appears instead of a blank page.
+
+## 4. Server integration spot-check
+
+Use the existing ingest test path or the Client to publish a match for the group. Confirm the Broadcast snapshot includes:
+
+```json
+{
+  "match": {
+    "scene": "in_game",
+    "round": {
+      "phaseEndsAt": "...",
+      "roundStartsAt": "...",
+      "buyStartsAt": "..."
+    }
+  },
+  "display": { "flipSides": false }
+}
+```
+
+The server computes phase times from `round`/`spike` events (30s buy, 45s first buy of a half, 100s combat, 45s after a plant, 7s post-round), shifts them for tactical timeouts and tech pauses, derives per-player buy spend from scoreboard money decreases, and accepts `display.flip` and `ping` control frames on the Broadcast socket.
+
+## 5. Title-safe and exclusion rectangles
+
+The approved design uses full-bleed side cards and a full-width bottom scoreboard, so the global 5%
+inset is intentionally not applied to those elements. Keep these zones clear when placing the
+overlay over a game feed:
+
+- top-left `0..480 x 0..240` — minimap
+- top-right `1440..1920 x 0..240` — kill feed
+- top-center `520..1400 x 0..180` — scorebar
+
+Text and icons inside the cards, rows, and panels carry internal padding; do not place additional
+content tighter than 16px to the card/panel edge.
+
+## 6. Known deferred items
+
+Per the approved plan, tournament backdrop, sponsor rotation, watermark, toasts, live round-win
+banners, map veto, playercams, and CV layouts remain extension points.

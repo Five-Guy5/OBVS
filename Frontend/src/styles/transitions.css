@@ -1,0 +1,14 @@
+.transition-root,
+.transition-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.transition-layer {
+  will-change: opacity;
+}
+
+.transition-layer .page-layer {
+  position: absolute;
+  inset: 0;
+}

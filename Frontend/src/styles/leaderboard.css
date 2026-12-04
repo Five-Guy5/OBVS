@@ -1,0 +1,169 @@
+.leaderboard {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.leaderboard-side {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 819px;
+}
+
+.leaderboard-left {
+  align-items: flex-start;
+}
+
+.leaderboard-right {
+  align-items: flex-end;
+}
+
+.lb-row {
+  display: flex;
+  width: 819px;
+  height: 71px;
+}
+
+.lb-row.right {
+  flex-direction: row-reverse;
+}
+
+.lb-stats {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 492px;
+  height: 71px;
+  padding: 0 13px;
+  overflow: hidden;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+.lb-row.right .lb-stats {
+  flex-direction: row-reverse;
+}
+
+.lb-spend {
+  width: 62px;
+  flex: 0 0 auto;
+  color: var(--credit-negative);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.lb-spend.empty {
+  opacity: 0;
+}
+
+.lb-row.right .lb-spend {
+  text-align: right;
+}
+
+.lb-credits {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 82px;
+  flex: 0 0 auto;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.lb-row.right .lb-credits {
+  justify-content: flex-end;
+}
+
+.lb-armor {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.lb-weapon {
+  max-width: 112px;
+  height: 29px;
+  object-fit: contain;
+}
+
+.lb-armor-empty,
+.lb-weapon-empty {
+  width: 28px;
+  height: 28px;
+}
+
+.lb-info {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 327px;
+  height: 71px;
+  padding: 0 11px;
+  overflow: hidden;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+.lb-row.right .lb-info {
+  flex-direction: row-reverse;
+}
+
+.lb-agent {
+  width: 52px;
+  height: 46px;
+  flex: 0 0 auto;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.lb-agent-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 46px;
+  flex: 0 0 auto;
+  color: var(--text-dim);
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+
+.lb-player {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lb-row.right .lb-player {
+  text-align: right;
+}
+
+.lb-name {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-kda {
+  margin-top: 3px;
+  color: #d5dbe1;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: 0.3px;
+}

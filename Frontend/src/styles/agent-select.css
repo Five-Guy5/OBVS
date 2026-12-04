@@ -1,0 +1,145 @@
+.agent-select-strip {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  gap: 2px;
+  transform: translateX(-50%);
+}
+
+.agent-select-slot {
+  position: relative;
+  width: 134px;
+  height: 222px;
+  overflow: hidden;
+}
+
+.agent-select-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 394px;
+  height: 648px;
+  overflow: hidden;
+  border-radius: 3px;
+  transform: scale(0.34);
+  transform-origin: top left;
+}
+
+.agent-select-baseplate,
+.agent-select-splash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.agent-select-splash {
+  object-position: center top;
+}
+
+.agent-select-gradient {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 492px;
+  object-fit: fill;
+}
+
+.agent-select-card.unlocked .agent-select-splash {
+  filter: grayscale(1) brightness(0.74);
+  opacity: 0.82;
+}
+
+.agent-select-role {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.agent-select-card.unlocked .agent-select-role {
+  opacity: 0.55;
+}
+
+.agent-select-role-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  filter: brightness(0);
+}
+
+.agent-select-copy {
+  position: absolute;
+  right: 12px;
+  bottom: 22px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.agent-select-name-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.agent-select-player {
+  max-width: 330px;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 0.95;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+}
+
+.agent-select-agent {
+  overflow: hidden;
+  color: var(--side-strong, var(--text-muted));
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 25px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.agent-select-card.unlocked .agent-select-agent {
+  color: #b4bbc3;
+}
+
+.agent-select-lock {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  color: #ffffff;
+}
+
+.agent-select-lock-placeholder {
+  width: 0;
+}
+
+.side-attack {
+  --side-strong: var(--attack-strong);
+  --side-line: var(--attack-line);
+}
+
+.side-defense {
+  --side-strong: var(--defense-strong);
+  --side-line: var(--defense-line);
+}
