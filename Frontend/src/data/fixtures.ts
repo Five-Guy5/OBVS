@@ -96,6 +96,7 @@ const rightPlayers = [
 export const idleFixture: BroadcastSnapshot = base({ matchId: null, match: null, series: { seriesId: "fixture-series", wins: [0, 0], maps: [], decided: false } });
 
 export const liveFixture: BroadcastSnapshot = base({
+  series: { seriesId: "fixture-series", wins: [2, 1], maps: [], decided: false },
   match: {
     running: true,
     map: "Haven",

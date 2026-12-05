@@ -80,8 +80,8 @@ export function playerCard(
     );
     card.append(agent, topRow, bottomRow);
   } else {
-    main.append(top, kda, loadout, ultMeter(player.ult, asset?.ult ?? null));
-    card.append(agent, main);
+    main.append(top, kda, loadout);
+    card.append(agent, main, ultMeter(player.ult, asset?.ult ?? null));
   }
 
   const slot = div("player-card-slot");
