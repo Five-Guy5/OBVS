@@ -461,7 +461,11 @@
 }
 
 .player-card.dead .ult-ring-segment {
-  stroke: #fff;
+  stroke: var(--ult-off);
+}
+
+.player-card.dead .ult-ring-segment.filled {
+  stroke: var(--ult-on);
 }
 
 
