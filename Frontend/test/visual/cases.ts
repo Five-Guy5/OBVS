@@ -98,6 +98,23 @@ export const PAGE_CASES: PageCase[] = [
     references: TIMEOUT_REFERENCES,
   },
   {
+    id: "timeout-none",
+    title: "Timeout, no active pause",
+    path: "/timeout?fixture=live",
+    ready: ".timeout-page",
+    counts: {
+      ".timeout-row": 10,
+      ".timeout-team-block": 2,
+      ".timeout-label": 1,
+      ".timeout-timer": 1,
+    },
+    texts: [
+      { selector: ".timeout-label", contains: "TIMEOUT" },
+      { selector: ".timeout-timer", contains: "--:--" },
+    ],
+    references: TIMEOUT_REFERENCES,
+  },
+  {
     id: "timeout-tech",
     title: "Tech pause",
     path: "/timeout?fixture=tech",
