@@ -6,7 +6,7 @@ Normalized from the Figma storyboard export and the existing `Frontend/designs` 
 - `agents/icon/<slug>.png` — 91x80 color headshot.
 - `agents/icon-bw/<slug>.png` — 91x55 dead/pick headshot.
 - `agents/ult/<slug>.png` — 35x35 ultimate icon.
-- `roles/<role>.png` — controller, duelist, initiator, sentinel.
+- `roles/<role>.png` — white controller, duelist, initiator, and sentinel glyphs sourced from SVG Stack; circular badges removed.
 - `weapons/<slug>.png` — white card silhouette; the `-killfeed` variants are intentionally omitted.
 - `armor/<tier>.png` — light, heavy, regen; `none` is rendered by omitting the icon.
 - `ui/topbar/top-hud.png` — 853x105 scorebar base.

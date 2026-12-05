@@ -1,7 +1,7 @@
 .agent-select-strip {
   position: absolute;
   right: 28px;
-  bottom: 0;
+  bottom: 22px;
   left: 28px;
   display: flex;
   justify-content: space-between;
@@ -45,10 +45,6 @@
   object-position: center top;
 }
 
-.agent-select-slot.right .agent-select-splash {
-  transform: scaleX(-1);
-}
-
 .agent-select-gradient {
   position: absolute;
   right: 0;
@@ -73,8 +69,7 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  background: #ffffff;
+  background: transparent;
 }
 
 .agent-select-card.unlocked .agent-select-role {
@@ -82,10 +77,9 @@
 }
 
 .agent-select-role-icon {
-  width: 20px;
-  height: 20px;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
-  filter: brightness(0);
 }
 
 .agent-select-copy {
@@ -96,6 +90,11 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.agent-select-slot.right .agent-select-copy {
+  align-items: flex-end;
+  text-align: right;
 }
 
 .agent-select-player {

@@ -177,16 +177,45 @@ test.describe("live layout", () => {
     expect(strokes.filled).toBe("rgb(255, 255, 255)");
   });
 
-  test("F key flips columns and keeps sides tied to teams", async ({ page }) => {
+  test("F key flips columns and mirrors only the spike arrow about center", async ({ page }) => {
     await openPage(page, "/live?fixture=live", ".live-page");
     await expect(page.locator(".live-cards-left .player-card.side-defense")).toHaveCount(5);
     await expect(page.locator(".live-cards-right .player-card.side-attack")).toHaveCount(5);
+
+    const normalSpike = await page.evaluate(() => {
+      const topbar = document.querySelector<HTMLElement>(".topbar")!;
+      const spike = document.querySelector<HTMLElement>(".topbar-spike")!;
+      const topbarRect = topbar.getBoundingClientRect();
+      const spikeRect = spike.getBoundingClientRect();
+      return {
+        topbarCenter: topbarRect.x + topbarRect.width / 2,
+        spikeCenter: spikeRect.x + spikeRect.width / 2,
+        transform: getComputedStyle(spike).transform,
+      };
+    });
+    expect(normalSpike.topbarCenter).toBeCloseTo(960, 0);
+    expect(normalSpike.spikeCenter - normalSpike.topbarCenter).toBeCloseTo(9.5, 0);
 
     await page.keyboard.press("f");
 
     await expect(page.locator(".live-cards-left .player-card.side-attack")).toHaveCount(5);
     await expect(page.locator(".live-cards-right .player-card.side-defense")).toHaveCount(5);
     await expect(page.locator(".player-card.dead")).toHaveCount(2);
+
+    const flippedSpike = await page.evaluate(() => {
+      const topbar = document.querySelector<HTMLElement>(".topbar")!;
+      const spike = document.querySelector<HTMLElement>(".topbar-spike")!;
+      const topbarRect = topbar.getBoundingClientRect();
+      const spikeRect = spike.getBoundingClientRect();
+      return {
+        topbarCenter: topbarRect.x + topbarRect.width / 2,
+        spikeCenter: spikeRect.x + spikeRect.width / 2,
+        transform: getComputedStyle(spike).transform,
+      };
+    });
+    expect(flippedSpike.topbarCenter).toBeCloseTo(960, 0);
+    expect(flippedSpike.spikeCenter - flippedSpike.topbarCenter).toBeCloseTo(-9.5, 0);
+    expect(flippedSpike.transform).toMatch(/^matrix\(-1, 0, 0, 1, /);
   });
 
   test("captures native-size card and scorebar close-ups", async ({ page }, testInfo) => {

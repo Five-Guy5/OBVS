@@ -49,6 +49,7 @@ test.describe("agent select layout", () => {
       const fifth = slots[4]!;
       const sixth = slots[5]!;
       const last = slots[9]!;
+      const rightCopy = sixth.querySelector<HTMLElement>(".agent-select-copy")!;
       const firstCard = first.querySelector<HTMLElement>(".agent-select-card")!;
       const strip = document.querySelector<HTMLElement>(".agent-select-strip")!;
       const leftGroup = document.querySelector<HTMLElement>(".agent-select-group-left")!;
@@ -72,6 +73,10 @@ test.describe("agent select layout", () => {
         firstRoleCount: first.querySelectorAll(".agent-select-role").length,
         roleCount: document.querySelectorAll(".agent-select-role").length,
         lockCount: document.querySelectorAll(".agent-select-lock").length,
+        roleBackground: getComputedStyle(first.querySelector(".agent-select-role")!).backgroundColor,
+        roleFilter: getComputedStyle(first.querySelector(".agent-select-role-icon")!).filter,
+        rightCopyAlign: getComputedStyle(rightCopy).alignItems,
+        rightCopyTextAlign: getComputedStyle(rightCopy).textAlign,
         leftSplash: getComputedStyle(first.querySelector(".agent-select-splash")!).transform,
         rightSplash: getComputedStyle(sixth.querySelector(".agent-select-splash")!).transform,
         nameTransform: getComputedStyle(first.querySelector(".agent-select-player")!).textTransform,
@@ -88,16 +93,16 @@ test.describe("agent select layout", () => {
       };
     });
 
-    expect(metrics.strip).toMatchObject({ x: 28, y: 670, width: 1864, height: 410 });
-    expect(metrics.leftGroup).toMatchObject({ x: 28, y: 670, width: 913, height: 410 });
-    expect(metrics.rightGroup).toMatchObject({ x: 979, y: 670, width: 913, height: 410 });
+    expect(metrics.strip).toMatchObject({ x: 28, y: 648, width: 1864, height: 410 });
+    expect(metrics.leftGroup).toMatchObject({ x: 28, y: 648, width: 913, height: 410 });
+    expect(metrics.rightGroup).toMatchObject({ x: 979, y: 648, width: 913, height: 410 });
     expect(metrics.rightGroup!.x - metrics.leftGroup!.right).toBeCloseTo(38, 0);
-    expect(metrics.first).toMatchObject({ x: 28, y: 670, width: 177, height: 410 });
-    expect(metrics.fifth).toMatchObject({ x: 764, y: 670, width: 177, height: 410 });
-    expect(metrics.sixth).toMatchObject({ x: 979, y: 670, width: 177, height: 410 });
-    expect(metrics.last).toMatchObject({ x: 1715, y: 670, width: 177, height: 410, right: 1892 });
+    expect(metrics.first).toMatchObject({ x: 28, y: 648, width: 177, height: 410 });
+    expect(metrics.fifth).toMatchObject({ x: 764, y: 648, width: 177, height: 410 });
+    expect(metrics.sixth).toMatchObject({ x: 979, y: 648, width: 177, height: 410 });
+    expect(metrics.last).toMatchObject({ x: 1715, y: 648, width: 177, height: 410, right: 1892 });
     expect(metrics.fifth!.x - metrics.first!.x).toBeCloseTo(4 * 184, 0);
-    expect(metrics.firstCard).toMatchObject({ x: 28, y: 670, width: 177, height: 410 });
+    expect(metrics.firstCard).toMatchObject({ x: 28, y: 648, width: 177, height: 410 });
     expect(metrics.firstRole).toMatchObject({ x: 8, y: 8, width: 34, height: 34 });
     expect(metrics.firstRoleCount).toBe(1);
     expect(metrics.roleCount).toBe(9);
@@ -108,8 +113,12 @@ test.describe("agent select layout", () => {
     expect(metrics.nameFont).toBe("22px");
     expect(metrics.agentFont).toBe("18px");
     expect(metrics.nameTransform).toBe("uppercase");
+    expect(metrics.roleBackground).toBe("rgba(0, 0, 0, 0)");
+    expect(metrics.roleFilter).toBe("none");
+    expect(metrics.rightCopyAlign).toBe("flow-end");
+    expect(metrics.rightCopyTextAlign).toBe("right");
     expect(metrics.leftSplash).toBe("none");
-    expect(metrics.rightSplash).toBe("matrix(-1, 0, 0, 1, 0, 0)");
+    expect(metrics.rightSplash).toBe("none");
 
     expect(metrics.pips).toMatchObject({ x: 704.5, y: 80, width: 56, height: 12 });
     expect(metrics.pipsRight).toMatchObject({ x: 1165.5, y: 80, width: 56, height: 12 });

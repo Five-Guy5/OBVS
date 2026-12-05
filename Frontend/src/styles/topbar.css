@@ -190,6 +190,7 @@
 }
 
 .topbar-spike.left {
+  left: calc(50% - 9.5px);
   transform: translateX(-50%) scaleX(-1);
 }
 
