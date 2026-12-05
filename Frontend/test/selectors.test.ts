@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import type { BroadcastSnapshot } from "@obvs/protocol";
 
 import { agentSelectFixture, idleFixture, leaderboardFixture, liveFixture, timeoutFixture } from "../src/data/fixtures.js";
-import { agentFor, armorIcon, weaponIcon } from "../src/assets/catalog.js";
+import { agentFor, armorIcon, roleIcon, weaponIcon } from "../src/assets/catalog.js";
 import { formatKda, formatKdaCompact, formatMoney, formatSpend, formatTimer, ultState } from "../src/state/format.js";
 import { orderedTeams } from "../src/state/order.js";
 import {
@@ -21,7 +24,28 @@ function clone(snapshot: BroadcastSnapshot, patch: (value: BroadcastSnapshot) =>
   return copy;
 }
 
+const FRONTEND_ROOT = fileURLToPath(new URL("..", import.meta.url));
+
 describe("view selectors", () => {
+  it("has a flat killfeed asset for every supported weapon and every role badge", () => {
+    const weapons = [
+      "ares", "bandit", "bucky", "bulldog", "classic", "frenzy", "ghost",
+      "guardian", "judge", "marshal", "melee", "odin", "operator", "outlaw",
+      "phantom", "sheriff", "shorty", "spectre", "stinger", "vandal", "warden",
+    ];
+    for (const slug of weapons) {
+      const asset = weaponIcon(slug);
+      assert.equal(asset, `/assets/weapons/${slug}.png`);
+      assert.ok(existsSync(join(FRONTEND_ROOT, "public", `assets/weapons/${slug}.png`)), slug);
+    }
+    assert.equal(weaponIcon("Warden"), "/assets/weapons/warden.png");
+
+    for (const role of ["controller", "duelist", "initiator", "sentinel"]) {
+      assert.equal(roleIcon(role as "controller" | "duelist" | "initiator" | "sentinel"), `/assets/roles/${role}.png`);
+      assert.ok(existsSync(join(FRONTEND_ROOT, "public", `assets/roles/${role}.png`)), role);
+    }
+  });
+
   it("computes remaining time from the snapshot clock, not the local wall clock", () => {
     const snapshot = liveFixture;
     const end = snapshot.match?.round.phaseEndsAt ?? null;
