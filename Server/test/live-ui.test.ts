@@ -93,7 +93,7 @@ describe("live UI state", () => {
 
     state = applyEvent(state, event("round", at(45), { number: 1, phase: "combat" }));
     assert.equal(state.buyStartsAt, null);
-    assertTime(state.phaseEndsAt, 145);
+    assertTime(state.phaseEndsAt, 144);
     assertTime(state.roundStartsAt, 45);
 
     state = applyEvent(state, event("spike", at(50), { action: "planted", site: "A" }));
@@ -113,14 +113,14 @@ describe("live UI state", () => {
     let state = replay([event("round", T0, { number: 1, phase: "combat" })]);
     const combatStart = state.roundStartsAt;
     state = applyEvent(state, event("manual", at(10), { action: "timeout_left" }));
-    assertTime(state.phaseEndsAt, 160);
+    assertTime(state.phaseEndsAt, 159);
     assert.equal(state.roundStartsAt, combatStart);
     assert.equal(state.pause?.kind, "timeout");
 
     state = replay([event("round", T0, { number: 1, phase: "combat" })]);
     state = applyEvent(state, event("manual", at(10), { action: "tech_pause_toggle" }));
     state = applyEvent(state, event("manual", at(25), { action: "tech_pause_toggle" }));
-    assertTime(state.phaseEndsAt, 115);
+    assertTime(state.phaseEndsAt, 114);
     assert.equal(state.pause, null);
   });
 

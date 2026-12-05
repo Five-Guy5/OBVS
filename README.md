@@ -97,9 +97,30 @@ allowed while a Match is held: the map's key is closed so a later event cannot r
 | `DELETE /groups/<code>/series/maps/<n>` | Remove the nth (1-based) recorded map result |
 | `POST /groups/<code>/series/reset` | Start a new Series now |
 | `DELETE /groups/<code>/series` | Forget the group's Series entirely; refused while a Match is held |
+| `POST /groups/<code>/end-map` | End the live Match when GEP cannot (custom games); refused if none is live |
+| `DELETE /groups/<code>/match` | Clear a stuck live Match without restarting the Server |
+| `POST /groups/<code>/assets` | Upload a team logo (`image/png`, `image/jpeg`, or `image/webp`, max 2 MB) |
+| `GET /assets/<code>/<file>` | Public, immutable team-logo bytes used by the overlay |
 | `GET /status` | Live Matches, Observer connectivity, subscribers, event rate, latency, CV state, and recent errors |
 | `GET /logs` | Recent structured logs; optional `level`, `groupCode`, and `limit` filters |
 | `GET /groups/<code>/client-logs` | Download the latest Client log uploaded over that group's ingest socket |
+
+The Client settings window includes a **Team identity** section for each group. It loads the
+current config through the admin API, saves team names, tricodes, and logos, and uploads a local
+image with a file picker. Set `OBVS_ADMIN_KEY` on the Server, save the same key in the Client, and
+keep the default config URL (`http://127.0.0.1:3002`) for a local OBS setup. Uploaded logos are
+served by the admin HTTP server at an immutable `/assets/...` URL; the overlay only stores that
+URL in the config, so snapshots stay small. Team 1 is fixed to the attack side and Team 2 to
+defense, matching GEP `team 0`/`team 1`. If a Match Secret is rejected because an old Client
+instance still holds the group code, the Client retries a stale stored secret and then tries
+to clear the Match once using the saved admin key. **Clear stuck match** in the same section is
+the manual fallback; do not restart the Server.
+
+Custom games do not emit `match_end`. The Client ends the map automatically on
+`round_phase=game_end`; if that is missed, use the **End map** hotkey (default
+`Control+Shift+5`) or `POST /groups/<code>/end-map`. GEP has no pause or tactical-timeout signal,
+so the overlay can only freeze its clock when the operator presses the tech-pause or timeout
+hotkey.
 
 The Server keeps the newest 1000 structured log lines in memory; connection events, errors, and
 event counts are recorded there, and auth keys and Match Secrets are redacted before storage.

@@ -8,8 +8,21 @@ type PreloadSettingsInput = {
   serverUrl: string;
   groupCode: string;
   displayName: string;
+  adminUrl: string;
   authKey: string;
+  adminKey: string;
   hotkeys: HotkeyBindings;
+};
+
+type TeamInput = {
+  name: string;
+  tricode: string;
+  logoUrl: string | null;
+};
+
+type TeamTarget = {
+  adminUrl: string;
+  groupCode: string;
 };
 
 contextBridge.exposeInMainWorld('obvs', {
@@ -19,6 +32,19 @@ contextBridge.exposeInMainWorld('obvs', {
     ipcRenderer.invoke('settings:save', values),
 
   clearAuthKey: () => ipcRenderer.invoke('settings:clear-auth-key'),
+
+  clearAdminKey: () => ipcRenderer.invoke('settings:clear-admin-key'),
+
+  loadTeams: (target: TeamTarget) => ipcRenderer.invoke('teams:load', target),
+
+  saveTeams: (target: TeamTarget & { teams: [TeamInput, TeamInput] }) =>
+    ipcRenderer.invoke('teams:save', target),
+
+  uploadTeamLogo: (target: TeamTarget) =>
+    ipcRenderer.invoke('teams:upload-logo', target),
+
+  clearStuckMatch: (target: TeamTarget) =>
+    ipcRenderer.invoke('match:clear-stuck', target),
 
   getSessionStatus: () => ipcRenderer.invoke('session:status'),
 

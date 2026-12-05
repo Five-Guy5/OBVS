@@ -3,6 +3,7 @@ export const HOTKEY_ACTIONS = [
   'timeoutLeft',
   'timeoutRight',
   'spikePlanted',
+  'endMap',
 ] as const;
 
 export type HotkeyAction = (typeof HOTKEY_ACTIONS)[number];
@@ -13,17 +14,22 @@ export const DEFAULT_HOTKEYS: HotkeyBindings = {
   timeoutLeft: 'Control+Shift+2',
   timeoutRight: 'Control+Shift+3',
   spikePlanted: 'Control+Shift+4',
+  endMap: 'Control+Shift+5',
 };
+
+export const DEFAULT_ADMIN_URL = 'http://127.0.0.1:3002';
 
 export interface PublicSettings {
   serverUrl: string;
   groupCode: string;
   displayName: string;
+  adminUrl: string;
   hotkeys: HotkeyBindings;
 }
 
 export interface SettingsInput extends PublicSettings {
   authKey: string;
+  adminKey: string;
 }
 
 export type FieldErrors = Partial<Record<keyof SettingsInput, string>>;
@@ -54,6 +60,35 @@ export function validateSettings(input: unknown, allowInsecure = false):
   const displayName = (values.displayName as string).trim();
   const authKey = values.authKey as string; // Don't alter opaque secrets.
   const hotkeys = validateHotkeys(values.hotkeys, errors);
+  const adminUrl = typeof values.adminUrl === 'string' ? values.adminUrl.trim() : '';
+  const adminKey = typeof values.adminKey === 'string' ? values.adminKey : '';
+
+  if (values.adminUrl !== undefined && typeof values.adminUrl !== 'string') {
+    errors.adminUrl = 'Config API URL must be text.';
+  } else if (adminUrl !== '') {
+    try {
+      const url = new URL(adminUrl);
+      const secure = url.protocol === 'https:';
+      const local = url.protocol === 'http:' && isLoopbackHost(url.hostname);
+      if (!secure && !local) {
+        errors.adminUrl = 'Use HTTPS, or HTTP only for a local config API.';
+      } else if (
+        url.username || url.password || url.hash || url.search ||
+        /\s/.test(adminUrl) || adminUrl.length > 2048
+      ) {
+        errors.adminUrl = 'Use a config API URL without credentials, query, or fragments.';
+      }
+    } catch {
+      errors.adminUrl = 'Enter a valid config API URL, e.g. http://127.0.0.1:3002.';
+    }
+  }
+
+  if (values.adminKey !== undefined && typeof values.adminKey !== 'string') {
+    errors.adminKey = 'Admin key must be text.';
+  } else if (adminKey.length > 1024 || /[\r\n\x00]/.test(adminKey) ||
+      (adminKey.length > 0 && !adminKey.trim())) {
+    errors.adminKey = 'Admin key must be a nonblank single line (max 1024 characters).';
+  }
 
   if (!serverUrl) {
     errors.serverUrl = 'Server URL is required.';
@@ -99,7 +134,7 @@ export function validateSettings(input: unknown, allowInsecure = false):
   }
 
   return {
-    data: { serverUrl, groupCode, displayName, authKey, hotkeys },
+    data: { serverUrl, groupCode, displayName, adminUrl, authKey, adminKey, hotkeys },
     errors
   };
 }
@@ -148,6 +183,16 @@ function validateHotkeys(value: unknown, errors: FieldErrors): HotkeyBindings {
 
   for (const action of HOTKEY_ACTIONS) {
     const raw = record[action];
+    if (raw === undefined) {
+      const fallback = DEFAULT_HOTKEYS[action];
+      if (seen.has(fallback.toLowerCase())) {
+        reason ??= 'Each hotkey must be different.';
+      } else {
+        result[action] = fallback;
+        seen.add(fallback.toLowerCase());
+      }
+      continue;
+    }
     if (typeof raw !== 'string') {
       reason ??= 'Each hotkey must be text.';
       continue;

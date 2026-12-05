@@ -6,7 +6,14 @@ import { fileURLToPath } from "node:url";
 
 import type { BroadcastSnapshot } from "@obvs/protocol";
 
-import { agentSelectFixture, idleFixture, leaderboardFixture, liveFixture, timeoutFixture } from "../src/data/fixtures.js";
+import {
+  agentSelectFixture,
+  idleFixture,
+  leaderboardFixture,
+  liveFixture,
+  techPauseFixture,
+  timeoutFixture,
+} from "../src/data/fixtures.js";
 import { agentFor, armorIcon, roleIcon, weaponIcon } from "../src/assets/catalog.js";
 import { formatKda, formatKdaCompact, formatMoney, formatSpend, formatTimer, ultState } from "../src/state/format.js";
 import { orderedTeams } from "../src/state/order.js";
@@ -57,6 +64,11 @@ describe("view selectors", () => {
   it("uses pause remaining time and freezes it when stale", () => {
     assert.equal(timeoutTimer(timeoutFixture, 1000, 6000, false), 40000);
     assert.equal(timeoutTimer(timeoutFixture, 1000, 6000, true), 45000);
+  });
+
+  it("freezes the topbar clock at the moment a tech pause starts", () => {
+    assert.equal(topbarTimer(techPauseFixture, 1000, 1000, false), 70000);
+    assert.equal(topbarTimer(techPauseFixture, 1000, 60000, false), 70000);
   });
 
   it("routes agent select, timeout, leaderboard, live, and game end", () => {

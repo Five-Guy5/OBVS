@@ -120,7 +120,40 @@ Use the existing ingest test path or the Client to publish a match for the group
 }
 ```
 
-The server computes phase times from `round`/`spike` events (30s buy, 45s first buy of a half, 100s combat, 45s after a plant, 7s post-round), shifts them for tactical timeouts and tech pauses, derives per-player buy spend from scoreboard money decreases, and accepts `display.flip` and `ping` control frames on the Broadcast socket.
+The server computes phase times from `round`/`spike` events (30s buy, 45s first buy of a half, 99s combat, 45s after a plant, 7s post-round), shifts them for tactical timeouts and tech pauses, derives per-player buy spend from scoreboard money decreases, and accepts `display.flip` and `ping` control frames on the Broadcast socket.
+
+### Team identity and custom-game end
+
+Set `OBVS_ADMIN_KEY` in the Server environment (and optionally `OBVS_ADMIN_PORT`). In the Client
+settings window, enter the same admin key and the config API URL, save, then use **Team identity**
+to load, edit, and save each team's name, tricode, and logo. The logo button uploads a local
+PNG/JPEG/WebP under 2 MB; the Server returns a public immutable URL that the overlay loads.
+
+For a custom game, let GEP run through `round_phase=game_end`. If the final screen is reached
+without an automatic end, press the **End map** hotkey (default `Control+Shift+5`) or call
+`POST /groups/<code>/end-map` with the admin key. Confirm the Series records the map and the next
+map starts a fresh Match.
+
+## 4b. Ten-player custom BO3 checklist
+
+Run one complete BO3 with ten players and record the result:
+
+1. Agent select: all ten names appear, agents update from unlocked to locked, teammates and
+   opponents are on opposite sides. GEP roster entries do not carry a team ID, so the local
+   team starts on the default side until the first scoreboard/team update corrects it.
+2. In game: five cards per side; KDA, credits, armor, weapon, ultimate points, alive/dead, and
+   spike carrier update from GEP. Round wins and the topbar score match the game.
+3. After round 12: sides swap, but production Team 1/Team 2 and their scores do not change.
+4. Combat timer: compare the topbar with the in-game clock; it should match within a second
+   (99-second GEP combat window). A manual tech pause or timeout should freeze the topbar;
+   GEP itself provides no pause signal, so the hotkey is required.
+5. End of map: `round_phase=game_end` should end the map automatically. If it does not, press
+   the End map hotkey or use `POST /groups/<code>/end-map`. Confirm the Series shows the map
+   winner and the next map starts with a fresh Match.
+6. After map 2 or 3, confirm the Series wins and `decided` state. If the automatic
+   `game_end` stop is missed, press End map while the final score is still visible.
+7. Restart the Server mid-match. The Client should recover without restarting: it retries a
+   stale secret, or use **Clear stuck match** if an old Client still holds the group code.
 
 ## 5. Title-safe and exclusion rectangles
 

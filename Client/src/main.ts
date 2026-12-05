@@ -1,9 +1,9 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
-import type { ManualAction } from '@obvs/protocol';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen } from 'electron';
+import type { ManualAction, ProductionConfig } from '@obvs/protocol';
 import * as keytar from 'keytar';
 import { userInfo } from 'node:os';
 import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { createClientLog } from './log';
 import { createFileOutbox } from './outbox';
 import {
@@ -14,6 +14,7 @@ import {
   type SocketLike,
 } from './session';
 import {
+  DEFAULT_ADMIN_URL,
   DEFAULT_HOTKEYS,
   HOTKEY_ACTIONS,
   normalizeHotkeys,
@@ -26,6 +27,8 @@ import {
 
 const SERVICE = 'io.obvs.client';
 const ACCOUNT = 'server-auth-key';
+const ADMIN_ACCOUNT = 'server-admin-key';
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 // Non-TLS is a local-development escape hatch, never available in packaged builds.
 const ALLOW_INSECURE_URL = !app.isPackaged && process.env.OBVS_ALLOW_INSECURE_URL === '1';
 const VALORANT_GAME_ID = 21640; // kGepSupportedGameIds.VALORANT
@@ -38,7 +41,7 @@ body { margin: 0; background: #111; color: #fff; font: 14px system-ui, sans-seri
 </style></head><body><div id="toast"></div></body></html>`;
 
 const MANUAL_ACTIONS: Record<
-  HotkeyAction,
+  Exclude<HotkeyAction, 'endMap'>,
   { action: ManualAction; sent: string; queued: string }
 > = {
   techPause: {
@@ -59,12 +62,26 @@ const MANUAL_ACTIONS: Record<
   },
 };
 
+interface TeamInput {
+  name: string;
+  tricode: string;
+  logoUrl: string | null;
+}
+
+interface TeamResult {
+  ok: boolean;
+  message?: string;
+  production?: ProductionConfig;
+}
+
 let mainWindow: BrowserWindow | null = null;
 let toastWindow: BrowserWindow | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let currentHotkeys: HotkeyBindings = { ...DEFAULT_HOTKEYS };
 let hotkeyWarning: string | undefined;
 let lastWarning: string | null = null;
+let lastError: string | null = null;
+let autoClearAttempted = false;
 let saving = false;
 let gepListening = false;
 let gepAttached = false;
@@ -128,6 +145,7 @@ async function readSettings(): Promise<PublicSettings | null> {
     serverUrl: s.serverUrl,
     groupCode: s.groupCode,
     displayName: s.displayName,
+    adminUrl: typeof s.adminUrl === 'string' ? s.adminUrl : DEFAULT_ADMIN_URL,
     hotkeys: normalizeHotkeys(s.hotkeys),
   };
 }
@@ -141,14 +159,17 @@ async function loadSettings() {
     warning = 'The saved settings file could not be read. Enter values and save to replace it.';
   }
   const hasAuthKey = (await keytar.getPassword(SERVICE, ACCOUNT)) !== null;
+  const hasAdminKey = (await keytar.getPassword(SERVICE, ADMIN_ACCOUNT)) !== null;
   let defaultName = 'Observer';
   try { defaultName = userInfo().username.slice(0, 64) || 'Observer'; } catch { /* fallback */ }
   return {
     serverUrl: stored?.serverUrl ?? '',
     groupCode: stored?.groupCode ?? '',
     displayName: stored?.displayName ?? defaultName,
+    adminUrl: stored?.adminUrl ?? DEFAULT_ADMIN_URL,
     hotkeys: stored?.hotkeys ?? { ...DEFAULT_HOTKEYS },
     hasAuthKey, // Never send the stored secret back to the UI.
+    hasAdminKey,
     warning: [warning, hotkeyWarning].filter(Boolean).join(' ') || undefined
   };
 }
@@ -184,8 +205,17 @@ async function refreshSessionConfig(): Promise<PublicSettings | null> {
 
 function publishStatus(status: SessionStatus): void {
   // The settings window may be behind the game; surface buffer warnings as a toast.
+  if (status.state === 'live') autoClearAttempted = false;
   if (status.warning && status.warning !== lastWarning) showToast(status.warning);
+  if (status.error?.includes('Match Secret rejected') && status.error !== lastError) {
+    showToast('Stale server match; use Clear stuck match in Settings.');
+    if (!autoClearAttempted) {
+      autoClearAttempted = true;
+      void autoClearStuckMatch();
+    }
+  }
   lastWarning = status.warning;
+  lastError = status.error;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('session:status', status);
   }
@@ -247,6 +277,12 @@ function showToast(message: string): void {
 }
 
 function triggerManual(hotkey: HotkeyAction): void {
+  if (hotkey === 'endMap') {
+    const result = session.endMap();
+    showToast(result === 'sent' ? 'Map ended' : 'No live match to end');
+    return;
+  }
+
   const entry = MANUAL_ACTIONS[hotkey];
   const result = session.emitManual(entry.action);
   if (result === 'none') showToast('No active match');
@@ -348,23 +384,33 @@ async function saveSettings(input: unknown): Promise<SaveResult> {
     // A blank key means "no key" or "keep the stored key"; only read the
     // credential store when the key is actually being replaced.
     const replacingKey = data.authKey.length > 0;
+    const replacingAdminKey = data.adminKey.length > 0;
     const oldKey = replacingKey ? await keytar.getPassword(SERVICE, ACCOUNT) : null;
+    const oldAdminKey = replacingAdminKey
+      ? await keytar.getPassword(SERVICE, ADMIN_ACCOUNT)
+      : null;
 
     const directory = app.getPath('userData');
     const file = settingsFile();
     const tempFile = `${file}.${process.pid}.tmp`;
     let keyWasUpdated = false;
+    let adminKeyWasUpdated = false;
 
     try {
       if (replacingKey) {
         await keytar.setPassword(SERVICE, ACCOUNT, data.authKey);
         keyWasUpdated = true;
       }
+      if (replacingAdminKey) {
+        await keytar.setPassword(SERVICE, ADMIN_ACCOUNT, data.adminKey);
+        adminKeyWasUpdated = true;
+      }
       await mkdir(directory, { recursive: true });
       const publicSettings: PublicSettings = {
         serverUrl: data.serverUrl,
         groupCode: data.groupCode,
         displayName: data.displayName,
+        adminUrl: data.adminUrl || DEFAULT_ADMIN_URL,
         hotkeys: data.hotkeys
       };
       await writeFile(tempFile, JSON.stringify(publicSettings, null, 2), {
@@ -375,10 +421,16 @@ async function saveSettings(input: unknown): Promise<SaveResult> {
       hotkeyWarning = undefined;
       return { ok: true };
     } catch {
-      if (keyWasUpdated) {
+      if (keyWasUpdated || adminKeyWasUpdated) {
         try {
-          if (oldKey === null) await keytar.deletePassword(SERVICE, ACCOUNT);
-          else await keytar.setPassword(SERVICE, ACCOUNT, oldKey);
+          if (keyWasUpdated) {
+            if (oldKey === null) await keytar.deletePassword(SERVICE, ACCOUNT);
+            else await keytar.setPassword(SERVICE, ACCOUNT, oldKey);
+          }
+          if (adminKeyWasUpdated) {
+            if (oldAdminKey === null) await keytar.deletePassword(SERVICE, ADMIN_ACCOUNT);
+            else await keytar.setPassword(SERVICE, ADMIN_ACCOUNT, oldAdminKey);
+          }
         } catch {
           applyHotkeys(previousHotkeys);
           return { ok: false, message: 'Save failed and credential rollback failed. Inspect OS credentials.' };
@@ -397,10 +449,233 @@ async function saveSettings(input: unknown): Promise<SaveResult> {
   }
 }
 
+async function adminJson(
+  adminUrl: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ ok: true; body: unknown } | { ok: false; message: string }> {
+  let base: URL;
+  try {
+    base = new URL(adminUrl);
+  } catch {
+    return { ok: false, message: 'Enter a valid config API URL.' };
+  }
+
+  const key = await keytar.getPassword(SERVICE, ADMIN_ACCOUNT);
+  if (key === null) return { ok: false, message: 'Save the admin key first.' };
+
+  let response: Response;
+  try {
+    response = await fetch(new URL(path, base), {
+      method,
+      headers: {
+        Authorization: `Bearer ${key}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    return { ok: false, message: 'Could not reach the config API.' };
+  }
+
+  const text = await response.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text.length === 0 ? null : JSON.parse(text);
+  } catch {
+    return { ok: false, message: 'The config API returned an invalid response.' };
+  }
+
+  if (!response.ok) {
+    const error = parsed as { error?: unknown; details?: unknown } | null;
+    const message = typeof error?.error === 'string'
+      ? error.error
+      : `Config API request failed (${response.status}).`;
+    const details = Array.isArray(error?.details)
+      ? error.details.filter((entry): entry is string => typeof entry === 'string')
+      : [];
+    return { ok: false, message: [message, ...details].join(' ') };
+  }
+
+  return { ok: true, body: parsed };
+}
+
+function adminTarget(input: unknown): { adminUrl: string; groupCode: string } | null {
+  if (typeof input !== 'object' || input === null) return null;
+  const values = input as Record<string, unknown>;
+  if (typeof values.adminUrl !== 'string' || typeof values.groupCode !== 'string') return null;
+  const adminUrl = values.adminUrl.trim();
+  const groupCode = values.groupCode.trim();
+  if (adminUrl.length === 0 || groupCode.length === 0) return null;
+  return { adminUrl, groupCode };
+}
+
+function teamInput(input: unknown): TeamInput | null {
+  if (typeof input !== 'object' || input === null) return null;
+  const values = input as Record<string, unknown>;
+  if (typeof values.name !== 'string' || typeof values.tricode !== 'string') return null;
+  const name = values.name.trim();
+  const tricode = values.tricode.trim();
+  const logoUrl = typeof values.logoUrl === 'string' ? values.logoUrl.trim() : '';
+  if (name.length === 0 || name.length > 64 || /[\x00-\x1f\x7f]/.test(name)) return null;
+  if (!/^[A-Za-z0-9]{1,5}$/.test(tricode)) return null;
+  return { name, tricode, logoUrl: logoUrl.length === 0 ? null : logoUrl };
+}
+
+async function loadTeams(input: unknown): Promise<TeamResult> {
+  const target = adminTarget(input);
+  if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
+
+  const result = await adminJson(
+    target.adminUrl,
+    'GET',
+    `/groups/${encodeURIComponent(target.groupCode)}/config`,
+  );
+  if (!result.ok) return result;
+
+  const production = (result.body as { production?: unknown } | null)?.production;
+  if (typeof production !== 'object' || production === null) {
+    return { ok: false, message: 'The config API response did not include a production config.' };
+  }
+  return { ok: true, production: production as ProductionConfig };
+}
+
+async function saveTeams(input: unknown): Promise<TeamResult> {
+  const target = adminTarget(input);
+  if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
+  if (typeof input !== 'object' || input === null) {
+    return { ok: false, message: 'Team data is invalid.' };
+  }
+  const values = input as Record<string, unknown>;
+  if (!Array.isArray(values.teams) || values.teams.length !== 2) {
+    return { ok: false, message: 'Enter both teams.' };
+  }
+  const first = teamInput(values.teams[0]);
+  const second = teamInput(values.teams[1]);
+  if (first === null || second === null) {
+    return { ok: false, message: 'Each team needs a name, a 1-5 character tricode, and a logo URL.' };
+  }
+
+  const loaded = await loadTeams(target);
+  if (!loaded.ok || loaded.production === undefined) return loaded;
+
+  const production: ProductionConfig = structuredClone(loaded.production);
+  production.teams = [
+    { ...first, startingSide: 'attack' },
+    { ...second, startingSide: 'defense' },
+  ];
+
+  const result = await adminJson(
+    target.adminUrl,
+    'PUT',
+    `/groups/${encodeURIComponent(target.groupCode)}/config`,
+    production,
+  );
+  if (!result.ok) return result;
+
+  const saved = (result.body as { production?: unknown } | null)?.production;
+  return {
+    ok: true,
+    ...(typeof saved === 'object' && saved !== null
+      ? { production: saved as ProductionConfig }
+      : { production }),
+  };
+}
+
+async function clearStuckMatch(input: unknown): Promise<{ ok: boolean; message: string }> {
+  const target = adminTarget(input);
+  if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
+
+  const result = await adminJson(
+    target.adminUrl,
+    'DELETE',
+    `/groups/${encodeURIComponent(target.groupCode)}/match`,
+  );
+  if (!result.ok) {
+    // A missing Match is already the desired state.
+    if (result.message.startsWith('No live Match')) {
+      session.connect();
+      return { ok: true, message: 'No live Match to clear.' };
+    }
+    return result;
+  }
+
+  session.connect();
+  return { ok: true, message: 'Stuck Match cleared; reconnecting.' };
+}
+
+/** One automatic recovery attempt when a stale Match holds the group code. */
+async function autoClearStuckMatch(): Promise<void> {
+  try {
+    const settings = await readSettings();
+    if (settings === null) return;
+    const result = await clearStuckMatch({
+      adminUrl: settings.adminUrl,
+      groupCode: settings.groupCode,
+    });
+    if (result.ok) showToast(result.message);
+  } catch {
+    // The visible error already points the operator at Settings.
+  }
+}
+
+async function uploadTeamLogo(input: unknown): Promise<
+  { ok: true; url: string } | { ok: false; message: string; canceled?: boolean }
+> {
+  const target = adminTarget(input);
+  if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
+  if (mainWindow === null) return { ok: false, message: 'The settings window is not open.' };
+
+  const picked = await dialog.showOpenDialog(mainWindow, {
+    title: 'Choose a team logo',
+    properties: ['openFile'],
+    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+  });
+  if (picked.canceled || picked.filePaths.length === 0) {
+    return { ok: false, canceled: true, message: 'Logo upload canceled.' };
+  }
+
+  const filePath = picked.filePaths[0]!;
+  const extension = extname(filePath).toLowerCase();
+  const contentType = extension === '.png'
+    ? 'image/png'
+    : extension === '.webp' ? 'image/webp' : 'image/jpeg';
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(filePath);
+  } catch {
+    return { ok: false, message: 'Could not read the selected image.' };
+  }
+  if (bytes.length === 0 || bytes.length > MAX_LOGO_BYTES) {
+    return { ok: false, message: 'Choose an image under 2 MB.' };
+  }
+
+  const result = await adminJson(
+    target.adminUrl,
+    'POST',
+    `/groups/${encodeURIComponent(target.groupCode)}/assets`,
+    { contentType, data: bytes.toString('base64') },
+  );
+  if (!result.ok) return result;
+
+  const assetPath = (result.body as { path?: unknown } | null)?.path;
+  if (typeof assetPath !== 'string') {
+    return { ok: false, message: 'The config API did not return a logo URL.' };
+  }
+
+  try {
+    return { ok: true, url: new URL(assetPath, target.adminUrl).toString() };
+  } catch {
+    return { ok: false, message: 'The config API returned an invalid logo URL.' };
+  }
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
-    width: 560,
-    height: 720,
+    width: 640,
+    height: 980,
     title: 'OBVS Client Settings',
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
@@ -467,6 +742,27 @@ app.whenReady().then(async () => {
     if (saving) throw new Error('A settings save is in progress.');
     await keytar.deletePassword(SERVICE, ACCOUNT);
     await refreshSessionConfig();
+  });
+  ipcMain.handle('settings:clear-admin-key', async (event) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
+    if (saving) throw new Error('A settings save is in progress.');
+    await keytar.deletePassword(SERVICE, ADMIN_ACCOUNT);
+  });
+  ipcMain.handle('teams:load', (event, input: unknown) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
+    return loadTeams(input);
+  });
+  ipcMain.handle('teams:save', (event, input: unknown) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
+    return saveTeams(input);
+  });
+  ipcMain.handle('teams:upload-logo', (event, input: unknown) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
+    return uploadTeamLogo(input);
+  });
+  ipcMain.handle('match:clear-stuck', (event, input: unknown) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
+    return clearStuckMatch(input);
   });
   ipcMain.handle('session:status', (event) => {
     if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');

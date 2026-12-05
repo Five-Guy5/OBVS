@@ -37,6 +37,20 @@
       <small id="displayName-error"></small></p>
 
     <fieldset>
+      <legend>Config API (team setup)</legend>
+      <p><label for="adminUrl">Config API URL</label><br>
+        <input id="adminUrl" type="text" placeholder="http://127.0.0.1:3002">
+        <small id="adminUrl-error"></small></p>
+      <p><label for="adminKey">Admin key</label><br>
+        <input id="adminKey" type="password" autocomplete="off">
+        <small id="adminKey-error"></small><br><small id="admin-key-hint"></small><br>
+        <button id="clear-admin-key" type="button" hidden>Remove saved admin key</button></p>
+      <p><button id="clear-stuck-match" type="button">Clear stuck match</button></p>
+      <p id="config-status" role="status" aria-live="polite"></p>
+      <small>Set <code>OBVS_ADMIN_KEY</code> on the server to enable the config API.</small>
+    </fieldset>
+
+    <fieldset>
       <legend>Manual hotkeys</legend>
       <p><label for="hotkey-techPause">Tech pause toggle</label><br>
         <input id="hotkey-techPause" type="text" autocomplete="off"></p>
@@ -46,8 +60,35 @@
         <input id="hotkey-timeoutRight" type="text" autocomplete="off"></p>
       <p><label for="hotkey-spikePlanted">Spike planted</label><br>
         <input id="hotkey-spikePlanted" type="text" autocomplete="off"></p>
+      <p><label for="hotkey-endMap">End map (custom games)</label><br>
+        <input id="hotkey-endMap" type="text" autocomplete="off"></p>
       <small id="hotkeys-error"></small><br>
-      <small>Use accelerator format, e.g. Control+Shift+1. All four keys must differ.</small>
+      <small>Use accelerator format, e.g. Control+Shift+1. All five keys must differ.</small>
+    </fieldset>
+
+    <fieldset>
+      <legend>Team identity</legend>
+      <p><strong>Team 1</strong> (starts attack)<br>
+        <label for="team0-name">Name</label>
+        <input id="team0-name" type="text" maxlength="64">
+        <label for="team0-tricode">Tricode</label>
+        <input id="team0-tricode" type="text" maxlength="5">
+        <label for="team0-logo">Logo URL</label>
+        <input id="team0-logo" type="url" placeholder="https://…">
+        <button id="team0-upload" type="button">Upload logo</button><br>
+        <img id="team0-preview" alt="Team 1 logo preview" width="64" height="64" hidden></p>
+      <p><strong>Team 2</strong> (starts defense)<br>
+        <label for="team1-name">Name</label>
+        <input id="team1-name" type="text" maxlength="64">
+        <label for="team1-tricode">Tricode</label>
+        <input id="team1-tricode" type="text" maxlength="5">
+        <label for="team1-logo">Logo URL</label>
+        <input id="team1-logo" type="url" placeholder="https://…">
+        <button id="team1-upload" type="button">Upload logo</button><br>
+        <img id="team1-preview" alt="Team 2 logo preview" width="64" height="64" hidden></p>
+      <button id="load-teams" type="button">Load teams</button>
+      <button id="save-teams" type="button">Save teams</button>
+      <p id="teams-status" role="status" aria-live="polite"></p>
     </fieldset>
 
     <button id="save" type="submit">Save settings</button>

@@ -59,7 +59,8 @@ In the Client settings window:
   did, enter the same value here.
 - Keep the default hotkeys for the first run:
   `Control+Shift+1` (tech pause), `Control+Shift+2` (left timeout),
-  `Control+Shift+3` (right timeout), `Control+Shift+4` (spike planted).
+  `Control+Shift+3` (right timeout), `Control+Shift+4` (spike planted),
+  `Control+Shift+5` (end map).
 
 Save, then connect. Start a custom game and enter agent select or a live round
 so the session status is **Live**.
@@ -67,14 +68,16 @@ so the session status is **Live**.
 ## Hotkeys while Valorant has focus
 
 1. Bring Valorant to the foreground.
-2. Press each of the four hotkeys.
+2. Press each of the five hotkeys.
 3. Confirm the toast appears in the bottom-right corner and the game keeps
    focus. The expected text is:
    - Tech pause: `Tech pause toggled`
    - Left timeout: `Left timeout sent`
    - Right timeout: `Right timeout sent`
    - Spike planted: `Spike planted sent`
-4. Confirm the Server terminal logs a `manual` event for each press.
+   - End map: `Map ended` (only with a live match)
+4. Confirm the Server terminal logs a `manual` event for the first four presses
+   and a `match.end` event for End map.
 5. Confirm the toast is visible immediately. The automated test proves the
    callback and toast wiring, not on-screen latency. If you need hard evidence
    for the 250 ms requirement, record the screen at 120/240 fps and check that

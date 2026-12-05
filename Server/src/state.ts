@@ -387,7 +387,9 @@ export function applyEvent(
 
 const BUY_MS = 30_000;
 const BUY_FIRST_OF_HALF_MS = 45_000;
-const COMBAT_MS = 100_000;
+// GEP reports the phase transition about a second after the game clock starts;
+// 99s aligns the overlay with the in-game round timer (same as Spectra).
+const COMBAT_MS = 99_000;
 const SPIKE_MS = 45_000;
 const POST_ROUND_MS = 7_000;
 

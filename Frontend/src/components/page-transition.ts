@@ -49,15 +49,17 @@ export class PageTransition {
     } else if (current === undefined) {
       layer.style.opacity = "1";
     } else {
+      // Start both directions in the same frame: the new page fades in while
+      // every old page fades out, never one after the other.
       layer.style.opacity = "0";
-      this.el.append(layer);
-      void layer.offsetWidth;
-      layer.style.transition = `opacity ${FADE_MS}ms linear`;
-      layer.style.opacity = "1";
       for (const old of this.#layers) {
         old.el.style.transition = `opacity ${FADE_MS}ms linear`;
         old.el.style.opacity = "0";
       }
+      this.el.append(layer);
+      void layer.offsetWidth;
+      layer.style.transition = `opacity ${FADE_MS}ms linear`;
+      layer.style.opacity = "1";
     }
 
     if (current !== undefined && current.page.type !== "idle") {

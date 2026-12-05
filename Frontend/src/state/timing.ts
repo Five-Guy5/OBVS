@@ -118,6 +118,19 @@ export function topbarTimer(
   }
 
   const target = round.phase === "combat" ? round.phaseEndsAt : round.roundStartsAt;
+
+  // A pause freezes the game clock, so the topbar must stop at the moment it
+  // began instead of continuing to count down behind the timeout screen.
+  const pause = snapshot.match.pause;
+  if (pause !== null && typeof target === "string" &&
+      typeof pause.startedAt === "string") {
+    const pausedAt = pause.kind === "tech"
+      ? pause.startedAt
+      : new Date(Date.parse(pause.startedAt) + pause.durationMs).toISOString();
+    const value = Date.parse(target) - Date.parse(pausedAt);
+    if (Number.isFinite(value)) return Math.max(0, value);
+  }
+
   return remainingMs(target, snapshot, receivedAt, now, frozen);
 }
 
