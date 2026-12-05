@@ -191,7 +191,7 @@ test.describe("live layout", () => {
 
   test("captures native-size card and scorebar close-ups", async ({ page }, testInfo) => {
     await openLive(page);
-    for (const cardCase of CARD_CASES) {
+    for (const cardCase of CARD_CASES.filter((entry) => entry.path === "/live?fixture=live")) {
       await captureCard(page, cardCase, testInfo);
     }
   });

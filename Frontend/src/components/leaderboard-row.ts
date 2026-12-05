@@ -19,7 +19,7 @@ export function leaderboardRow(
   const row = div(`lb-row ${side} side-${team.side}`);
 
   const stats = div("lb-stats");
-  stats.style.backgroundImage = `url("/assets/ui/leaderboard/${team.side}.png")`;
+  stats.style.backgroundImage = 'url("/assets/ui/leaderboard/info.png")';
   if (spend !== null) {
     stats.append(span("lb-spend", spend));
   } else {
@@ -32,18 +32,14 @@ export function leaderboardRow(
   );
 
   const info = div("lb-info");
-  info.style.backgroundImage = 'url("/assets/ui/leaderboard/info.png")';
   if (asset !== null) {
     info.append(img(asset.icon, "lb-agent", asset.name));
   } else {
     info.append(span("lb-agent-empty", "?"));
   }
   info.append(
-    div(
-      "lb-player",
-      span("lb-name", displayName(player.name)),
-      span("lb-kda", formatKda(player.kda)),
-    ),
+    span("lb-name", displayName(player.name)),
+    span("lb-kda", formatKda(player.kda)),
     ultRing(player.ult, asset?.ult ?? null, 44),
   );
 

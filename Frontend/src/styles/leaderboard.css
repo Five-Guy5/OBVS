@@ -6,13 +6,15 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
+  padding: 24px 9px 21px;
+  background: rgba(20, 24, 29, 0.7);
 }
 
 .leaderboard-side {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  width: 819px;
+  width: 832px;
 }
 
 .leaderboard-left {
@@ -25,8 +27,9 @@
 
 .lb-row {
   display: flex;
-  width: 819px;
-  height: 71px;
+  width: 832px;
+  height: 70px;
+  gap: 15px;
 }
 
 .lb-row.right {
@@ -37,10 +40,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 492px;
-  height: 71px;
-  padding: 0 13px;
+  gap: 8px;
+  width: 327px;
+  height: 70px;
+  padding: 0 8px 0 11px;
   overflow: hidden;
   background-size: 100% 100%;
   background-repeat: no-repeat;
@@ -48,15 +51,16 @@
 
 .lb-row.right .lb-stats {
   flex-direction: row-reverse;
+  padding: 0 11px 0 8px;
 }
 
 .lb-spend {
-  width: 62px;
+  width: 70px;
   flex: 0 0 auto;
   color: var(--credit-negative);
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 18px;
+  font-size: 20px;
   line-height: 1;
 }
 
@@ -72,11 +76,11 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  width: 82px;
+  width: 79px;
   flex: 0 0 auto;
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: 18px;
+  font-size: 20px;
   line-height: 1;
 }
 
@@ -84,86 +88,137 @@
   justify-content: flex-end;
 }
 
+.lb-credits .credit-icon {
+  width: 22px;
+  height: 22px;
+}
+
 .lb-armor {
   width: 28px;
-  height: 28px;
+  height: 30px;
   object-fit: contain;
 }
 
 .lb-weapon {
-  max-width: 112px;
-  height: 29px;
+  max-width: 107px;
+  height: 30px;
   object-fit: contain;
 }
 
 .lb-armor-empty,
 .lb-weapon-empty {
   width: 28px;
-  height: 28px;
+  height: 30px;
+}
+
+.lb-row.right .lb-weapon {
+  transform: scaleX(-1);
 }
 
 .lb-info {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
-  width: 327px;
-  height: 71px;
-  padding: 0 11px;
+  gap: 30px;
+  width: 490px;
+  height: 70px;
+  padding: 0 24px 0 0;
   overflow: hidden;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
 }
 
 .lb-row.right .lb-info {
   flex-direction: row-reverse;
+  padding: 0 0 0 24px;
+}
+
+.lb-info::before {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  content: "";
+  pointer-events: none;
+}
+
+.lb-info > * {
+  position: relative;
+  z-index: 1;
+}
+
+.lb-row.left.side-defense .lb-info::before {
+  background-image: url("/assets/ui/leaderboard/defense.png");
+}
+
+.lb-row.left.side-attack .lb-info::before {
+  background-image: url("/assets/ui/leaderboard/attack.png");
+  transform: scaleX(-1);
+}
+
+.lb-row.right.side-attack .lb-info::before {
+  background-image: url("/assets/ui/leaderboard/attack.png");
+}
+
+.lb-row.right.side-defense .lb-info::before {
+  background-image: url("/assets/ui/leaderboard/defense.png");
+  transform: scaleX(-1);
 }
 
 .lb-agent {
-  width: 52px;
-  height: 46px;
+  width: 72px;
+  height: 70px;
   flex: 0 0 auto;
   object-fit: cover;
   object-position: center top;
+}
+
+.lb-row.left .lb-agent {
+  transform: scaleX(-1);
 }
 
 .lb-agent-empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 46px;
+  width: 72px;
+  height: 70px;
   flex: 0 0 auto;
   color: var(--text-dim);
   font-family: var(--font-display);
-  font-size: 22px;
-}
-
-.lb-player {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.lb-row.right .lb-player {
-  text-align: right;
+  font-size: 26px;
 }
 
 .lb-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 20px;
+  font-size: 22px;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.lb-row.right .lb-name {
+  text-align: right;
+}
+
 .lb-kda {
-  margin-top: 3px;
+  width: 101px;
+  flex: 0 0 101px;
+  margin: 0;
   color: #d5dbe1;
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: 24px;
   line-height: 1;
   letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.lb-info .ult-ring-segment {
+  stroke: rgba(255, 255, 255, 0.55);
+}
+
+.lb-info .ult-ring-segment.filled {
+  stroke: #fff;
 }
