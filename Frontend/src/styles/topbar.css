@@ -15,7 +15,18 @@
   left: 0;
   width: 853px;
   height: 105px;
-  background: url("/assets/ui/topbar/top-hud.png") center / 100% 100% no-repeat;
+  background: linear-gradient(
+    90deg,
+    #0c443c 0%,
+    #0e3833 12%,
+    #101d21 28%,
+    #101822 68%,
+    #28171e 84%,
+    #481923 100%
+  );
+  -webkit-mask: url("/assets/ui/topbar/top-hud.png") center / 100% 100% no-repeat;
+  mask: url("/assets/ui/topbar/top-hud.png") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.28));
 }
 
 .topbar-bg.mirror {
@@ -44,8 +55,8 @@
 }
 
 .topbar-team-mark {
-  width: 54px;
-  height: 54px;
+  width: 50px;
+  height: 50px;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -83,21 +94,9 @@
 .topbar-tricode {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 30px;
+  font-size: 34px;
   line-height: 0.9;
   letter-spacing: 0.4px;
-}
-
-.topbar-team-name {
-  max-width: 150px;
-  margin-top: 3px;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: 9px;
-  letter-spacing: 0.7px;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 
 .topbar-score {
@@ -149,13 +148,13 @@
 
 .topbar-pips {
   position: absolute;
-  top: 88px;
+  top: 118px;
   display: flex;
   gap: 6px;
 }
 
 .topbar-pips-left {
-  left: 155px;
+  left: 168px;
 }
 
 .topbar-pips-right {
@@ -176,8 +175,8 @@
 
 .topbar-spike {
   position: absolute;
-  top: 98px;
-  left: 50%;
+  top: 116px;
+  left: calc(50% + 9px);
   width: 78px;
   height: 60px;
   transform: translateX(-50%);

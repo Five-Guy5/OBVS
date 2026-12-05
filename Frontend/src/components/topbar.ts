@@ -68,11 +68,7 @@ function teamBlock(team: TeamSnapshot, side: "left" | "right"): HTMLElement {
   const block = div(`topbar-team topbar-team-${side}`);
   block.append(
     teamMark(team, "topbar-team-mark"),
-    div(
-      "topbar-team-identity",
-      span("topbar-tricode", team.tricode || team.name || "—"),
-      span("topbar-team-name", team.name || "—"),
-    ),
+    div("topbar-team-identity", span("topbar-tricode", team.tricode || team.name || "—")),
     span("topbar-score", String(team.roundsWon)),
   );
   return block;
