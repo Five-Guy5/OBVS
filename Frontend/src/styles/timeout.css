@@ -88,6 +88,22 @@
   box-shadow: 0 0 6px rgba(255, 255, 255, 0.35);
 }
 
+.timeout-dot.active {
+  animation: timeout-dot-pulse 1s ease-in-out infinite;
+}
+
+@keyframes timeout-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 6px rgba(255, 255, 255, 0.45);
+  }
+  50% {
+    opacity: 0.35;
+    box-shadow: 0 0 12px 3px rgba(255, 255, 255, 0.8);
+  }
+}
+
 .timeout-rows {
   display: flex;
   flex-direction: column;
@@ -232,28 +248,4 @@
   line-height: 1;
   letter-spacing: 1px;
   transform: translateX(-50%);
-}
-
-.timeout-arrow {
-  position: absolute;
-  top: calc(50% + 112px);
-  left: 50%;
-  width: 28px;
-  height: 32px;
-  background: #59616c;
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.35));
-  transform: translateX(-50%);
-}
-
-.timeout-arrow::after {
-  position: absolute;
-  inset: 2px;
-  background: #fff;
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
-  content: "";
-}
-
-.timeout-arrow.left {
-  transform: translateX(-50%) scaleX(-1);
 }

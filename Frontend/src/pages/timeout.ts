@@ -34,8 +34,8 @@ export function buildTimeout(snapshot: BroadcastSnapshot, store: SnapshotStore, 
   const band = div("timeout-band");
   const left = div("timeout-team timeout-team-left");
   const right = div("timeout-team timeout-team-right");
-  left.append(teamBlock(ordered.left, snapshot));
-  right.append(teamBlock(ordered.right, snapshot));
+  left.append(teamBlock(ordered.left, "left", snapshot, timeoutSide === "left", !tech));
+  right.append(teamBlock(ordered.right, "right", snapshot, timeoutSide === "right", !tech));
 
   const leftRows = div("timeout-rows timeout-rows-left");
   const rightRows = div("timeout-rows timeout-rows-right");
@@ -57,11 +57,6 @@ export function buildTimeout(snapshot: BroadcastSnapshot, store: SnapshotStore, 
       timer.dataset.timer = "timeout";
     }
     center.append(timer);
-    if (timeoutSide !== null) {
-      const arrow = span(`timeout-arrow ${timeoutSide}`, "");
-      arrow.setAttribute("aria-hidden", "true");
-      center.append(arrow);
-    }
   }
 
   band.append(left, leftRows, center, rightRows, right);
@@ -69,20 +64,39 @@ export function buildTimeout(snapshot: BroadcastSnapshot, store: SnapshotStore, 
   return page;
 }
 
-function teamBlock(team: TeamSnapshot, snapshot: BroadcastSnapshot): HTMLElement {
+function teamBlock(
+  team: TeamSnapshot,
+  side: "left" | "right",
+  snapshot: BroadcastSnapshot,
+  active: boolean,
+  showDots: boolean,
+): HTMLElement {
   const used = snapshot.match?.timeoutsUsed[team.teamId] ?? 0;
   const allowed = snapshot.production.timeout.countsPerTeam;
   const remaining = Math.max(0, allowed - used);
   const dots = div("timeout-team-dots");
-  for (let index = 0; index < allowed; index += 1) {
-    dots.append(span(index < remaining ? "timeout-dot filled" : "timeout-dot"));
+  const filled: number[] = [];
+
+  if (showDots) {
+    for (let index = 0; index < allowed; index += 1) {
+      const dot = span(index < remaining ? "timeout-dot filled" : "timeout-dot");
+      dots.append(dot);
+      if (index < remaining) {
+        filled.push(index);
+      }
+    }
+
+    if (active && filled.length > 0) {
+      const index = side === "left" ? filled[filled.length - 1]! : filled[0]!;
+      dots.children[index]?.classList.add("active");
+    }
   }
 
   return div(
     "timeout-team-block",
     teamMark(team, "timeout-team-mark"),
     span("timeout-team-rounds", String(team.roundsWon)),
-    dots,
+    ...(showDots ? [dots] : []),
   );
 }
 

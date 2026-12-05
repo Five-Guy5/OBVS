@@ -51,9 +51,14 @@ test.describe("timeout layout", () => {
         kda: relative(row.querySelector(".timeout-kda"), row),
         ring: relative(row.querySelector(".ult-ring"), row),
       });
-      const dots = (selector: string): boolean[] =>
-        [...document.querySelectorAll<HTMLElement>(`${selector} .timeout-dot`)].map((dot) =>
-          dot.classList.contains("filled"),
+      const dots = (selector: string) =>
+        [...document.querySelectorAll<HTMLElement>(`${selector} .timeout-dot`)].map((dot) => ({
+          filled: dot.classList.contains("filled"),
+          active: dot.classList.contains("active"),
+        }));
+      const activeIndex = (selector: string): number =>
+        [...document.querySelectorAll<HTMLElement>(`${selector} .timeout-dot`)].findIndex((dot) =>
+          dot.classList.contains("active"),
         );
 
       const leftRows = [...document.querySelectorAll<HTMLElement>(".timeout-rows-left .timeout-row")];
@@ -63,7 +68,6 @@ test.describe("timeout layout", () => {
       const firstRight = rightRows[0]!;
       const label = document.querySelector<HTMLElement>(".timeout-label")!;
       const timer = document.querySelector<HTMLElement>(".timeout-timer")!;
-      const arrow = document.querySelector<HTMLElement>(".timeout-arrow")!;
       const leftBlock = document.querySelector<HTMLElement>(".timeout-team-left .timeout-team-block")!;
       const rightBlock = document.querySelector<HTMLElement>(".timeout-team-right .timeout-team-block")!;
 
@@ -89,15 +93,17 @@ test.describe("timeout layout", () => {
         rightDots: dots(".timeout-team-right"),
         leftDotCount: document.querySelectorAll(".timeout-team-left .timeout-dot").length,
         rightDotCount: document.querySelectorAll(".timeout-team-right .timeout-dot").length,
+        leftActiveIndex: activeIndex(".timeout-team-left"),
+        rightActiveIndex: activeIndex(".timeout-team-right"),
+        activeAnimation: getComputedStyle(
+          document.querySelector<HTMLElement>(".timeout-team-right .timeout-dot.active")!,
+        ).animationName,
         label: box(label),
         timer: box(timer),
         timerText: timer.textContent,
         timerFont: getComputedStyle(timer).fontSize,
-        arrow: box(arrow),
-        arrowClass: arrow.className,
         labelCenter: box(label)!.x + box(label)!.width / 2,
         timerCenter: box(timer)!.x + box(timer)!.width / 2,
-        arrowCenter: box(arrow)!.x + box(arrow)!.width / 2,
         removed: {
           teamName: document.querySelectorAll(".timeout-team-name").length,
           roundsLabel: document.querySelectorAll(".timeout-team-rounds-label").length,
@@ -146,19 +152,26 @@ test.describe("timeout layout", () => {
     expect(metrics.rightRounds).toBe("0");
     expect(metrics.leftDotCount).toBe(2);
     expect(metrics.rightDotCount).toBe(2);
-    expect(metrics.leftDots).toEqual([true, false]);
-    expect(metrics.rightDots).toEqual([true, true]);
+    expect(metrics.leftDots).toEqual([
+      { filled: true, active: false },
+      { filled: false, active: false },
+    ]);
+    expect(metrics.rightDots).toEqual([
+      { filled: true, active: true },
+      { filled: true, active: false },
+    ]);
+    expect(metrics.leftActiveIndex).toBe(-1);
+    expect(metrics.rightActiveIndex).toBe(0);
+    expect(metrics.activeAnimation).toBe("timeout-dot-pulse");
+    await expect(page.locator(".timeout-arrow")).toHaveCount(0);
 
     expect(metrics.label!.width).toBeGreaterThan(240);
     expect(metrics.label!.width).toBeLessThan(252);
     expect(metrics.labelCenter).toBeCloseTo(946, 0);
     expect(metrics.timerCenter).toBeCloseTo(946, 0);
+    expect(metrics.timer!.y).toBeGreaterThan(metrics.label!.bottom);
     expect(metrics.timerText).toMatch(/^\d:\d{2}$/);
     expect(metrics.timerFont).toBe("60px");
-    expect(metrics.arrow).toMatchObject({ width: 28, height: 32 });
-    expect(metrics.arrow!.y).toBeGreaterThanOrEqual(metrics.timer!.bottom);
-    expect(metrics.arrowCenter).toBeCloseTo(946, 0);
-    expect(metrics.arrowClass).toBe("timeout-arrow right");
 
     expect(metrics.removed).toEqual({
       teamName: 0,
@@ -169,15 +182,37 @@ test.describe("timeout layout", () => {
     });
   });
 
-  test("flip keeps round dots and points the arrow at the calling team", async ({ page }) => {
+  test("flip moves the active orb to the calling team", async ({ page }) => {
     await openTimeout(page);
     await page.keyboard.press("f");
 
-    await expect(page.locator(".timeout-arrow")).toHaveClass("timeout-arrow left");
+    await expect(page.locator(".timeout-arrow")).toHaveCount(0);
     await expect(page.locator(".timeout-team-left .timeout-team-rounds")).toHaveText("0");
     await expect(page.locator(".timeout-team-right .timeout-team-rounds")).toHaveText("12");
     await expect(page.locator(".timeout-team-left .timeout-dot.filled")).toHaveCount(2);
     await expect(page.locator(".timeout-team-right .timeout-dot.filled")).toHaveCount(1);
+    await expect(page.locator(".timeout-team-left .timeout-dot.active")).toHaveCount(1);
+    await expect(page.locator(".timeout-team-right .timeout-dot.active")).toHaveCount(0);
+
+    const activeDots = await page.evaluate(() => {
+      const state = (selector: string): { filled: boolean; active: boolean }[] =>
+        [...document.querySelectorAll<HTMLElement>(`${selector} .timeout-dot`)].map((dot) => ({
+          filled: dot.classList.contains("filled"),
+          active: dot.classList.contains("active"),
+        }));
+      return {
+        left: state(".timeout-team-left"),
+        right: state(".timeout-team-right"),
+      };
+    });
+    expect(activeDots.left).toEqual([
+      { filled: true, active: false },
+      { filled: true, active: true },
+    ]);
+    expect(activeDots.right).toEqual([
+      { filled: true, active: false },
+      { filled: false, active: false },
+    ]);
 
     const gradients = await page.evaluate(() => {
       const left = document.querySelector<HTMLElement>(".timeout-rows-left .timeout-row")!;
@@ -200,20 +235,24 @@ test.describe("timeout layout", () => {
     expect(gradients.right.transform).toBe("matrix(-1, 0, 0, 1, 0, 0)");
   });
 
-  test("tech pause keeps the label but removes timer, arrow, and extra copy", async ({ page }) => {
+  test("tech pause keeps the label but removes timer, orbs, and extra copy", async ({ page }) => {
     await openTimeout(page, "/timeout?fixture=tech");
     await expect(page.locator(".timeout-label")).toHaveText("TECH PAUSE");
     await expect(page.locator(".timeout-timer")).toHaveCount(0);
     await expect(page.locator(".timeout-arrow")).toHaveCount(0);
+    await expect(page.locator(".timeout-team-dots")).toHaveCount(0);
+    await expect(page.locator(".timeout-dot")).toHaveCount(0);
     await expect(page.locator(".timeout-kicker")).toHaveCount(0);
     await expect(page.locator(".timeout-copy")).toHaveCount(0);
     await expect(page.locator(".timeout-team-name")).toHaveCount(0);
   });
 
-  test("no-pause state keeps the empty timer and omits the arrow", async ({ page }) => {
+  test("no-pause state keeps the empty timer and omits the active orb", async ({ page }) => {
     await openTimeout(page, "/timeout?fixture=live");
     await expect(page.locator(".timeout-timer")).toHaveText("--:--");
     await expect(page.locator(".timeout-arrow")).toHaveCount(0);
+    await expect(page.locator(".timeout-dot")).toHaveCount(4);
+    await expect(page.locator(".timeout-dot.active")).toHaveCount(0);
   });
 
   test("captures native-size timeout rows and band", async ({ page }, testInfo) => {
