@@ -3,6 +3,11 @@ import { PROTOCOL_VERSION, type BroadcastSnapshot, type PlayerSnapshot, type Tea
 const T0 = "2026-12-04T20:00:00.000Z";
 const NOW = "2026-12-04T20:00:30.000Z";
 
+const FIXTURE_LOGOS: Record<string, string> = {
+  MST: "/assets/teams/mst.png",
+  LOSR: "/assets/teams/losr.png",
+};
+
 function player(puuid: string, name: string, agent: string | null, patch: Partial<PlayerSnapshot> = {}): PlayerSnapshot {
   return {
     puuid,
@@ -32,7 +37,7 @@ function team(teamId: 0 | 1, name: string, tricode: string, side: "attack" | "de
     teamId,
     name,
     tricode,
-    logoUrl: null,
+    logoUrl: FIXTURE_LOGOS[tricode] ?? null,
     side,
     roundsWon: teamId === 0 ? 12 : 0,
     roundHistory: [],
@@ -44,8 +49,8 @@ function team(teamId: 0 | 1, name: string, tricode: string, side: "attack" | "de
 const production: BroadcastSnapshot["production"] = {
   tournament: { name: "OBVS", logoUrl: null, backdropUrl: null },
   teams: [
-    { name: "Missouri S&T", tricode: "MST", logoUrl: null, startingSide: "defense" },
-    { name: "Loser Gaming", tricode: "LOSR", logoUrl: null, startingSide: "attack" },
+    { name: "Missouri S&T", tricode: "MST", logoUrl: FIXTURE_LOGOS.MST ?? null, startingSide: "defense" },
+    { name: "Loser Gaming", tricode: "LOSR", logoUrl: FIXTURE_LOGOS.LOSR ?? null, startingSide: "attack" },
   ],
   seriesFormat: "BO3",
   timeout: { durationMs: 60_000, countsPerTeam: 2 },
