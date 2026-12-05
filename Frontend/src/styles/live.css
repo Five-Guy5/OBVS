@@ -456,6 +456,14 @@
   height: 20px;
 }
 
+.player-card.dead .ult-ring {
+  opacity: 0.5;
+}
+
+.player-card.dead .ult-ring-segment {
+  stroke: #fff;
+}
+
 
 .player-card.dead::after {
   display: none;
