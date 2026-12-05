@@ -411,11 +411,11 @@
 .player-card-dead-bottom {
   position: absolute;
   right: 19px;
-  bottom: 17px;
+  bottom: 12px;
   left: 19px;
   display: flex;
   align-items: center;
-  gap: 46px;
+  gap: 40px;
 }
 
 .player-card.right .player-card-dead-bottom {

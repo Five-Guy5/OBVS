@@ -70,7 +70,7 @@ export function playerCard(
     );
     const bottomRow = div(
       "player-card-dead-bottom",
-      ultRing(player.ult, asset?.ult ?? null, 38),
+      ultRing(player.ult, asset?.ult ?? null, 44),
       span("player-card-kda", formatKdaCompact(player.kda)),
       span(
         "player-card-dead-credits",
