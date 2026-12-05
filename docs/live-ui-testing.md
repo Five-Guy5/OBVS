@@ -34,7 +34,7 @@ Open the side-by-side review gallery after a run:
 Frontend/test-results/ui/index.html
 ```
 
-The gallery pairs current renders with the design examples in `Frontend/designs`; the references include the game background, so compare the overlay itself. It also includes native 422x125 live card close-ups. Individual captures and attachments are under:
+The gallery pairs current renders with the design examples in `Frontend/designs`; the references include the game background, so compare the overlay itself. It also includes native-size card, row, and panel close-ups. Individual captures and attachments are under:
 
 - `Frontend/test-results/ui/current/`
 - `Frontend/test-results/ui/cards/`
@@ -96,7 +96,7 @@ Check:
 2. `/live`: topbar and five cards on each side; dead cards use the full-size grayscale portrait cropped at the 56px line, with no `DEAD` text label; missing agent/weapon/armor/credits/KDA/ult render as designed placeholders, never `null`/`NaN` or broken images.
 3. `/leaderboard`: five economy rows per side; negative buy spend, credits, weapon, armor, KDA, and the segmented ult ring; missing player uses `PLAYER`, `—`, and `?`.
 4. `/timeout`: tactical timeout shows `TIMEOUT`, the countdown, the round total, and two timeout-remaining dots per team; the calling team's innermost remaining dot pulses. A tech pause shows only `TECH PAUSE` with no timeout dots. No active pause shows `TIMEOUT` and `--:--`.
-5. `/agent-select`: ten centered cards; locked cards are full color with role icon and lock glyph; unlocked/no-pick cards are grayscale/undecided; Sage art is present.
+5. `/agent-select`: ten `177×410` cards in two five-card groups with the centre gap; each card carries a top-left role badge, the player/agent names are uppercase, locked cards are full colour, and unlocked/no-pick cards are grayscale/undecided. The topbar keeps `AGENT SELECT` and now shows a `1:00` countdown; map pips sit at their higher position.
 6. `/autoswitch`: starts on agent select when `scene=agent_select`/round 0; switches to timeout on a pause; shows the leaderboard during the post-round/buy window; starts its 3s crossfade 13s before combat and is fully live 10s before combat. Use `?fixture=leaderboard`: the timer starts at 20s, the fade begins around 7s, and by about 10s the leaderboard is gone.
 7. Press `f` in the OBS Interact window of one source. Every source subscribed to the same group flips left/right columns; colors, side labels, and the spike arrow stay tied to the actual side. Reload one source and confirm it inherits the flip from the next snapshot.
 8. Stop the Server. After the socket closes, the last frame stays visible and `SIGNAL LOST // RECONNECTING` appears. Start the Server again; the next snapshot clears the banner without reloading.

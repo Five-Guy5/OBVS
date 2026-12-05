@@ -18,13 +18,16 @@ export function buildAgentSelect(snapshot: BroadcastSnapshot, store: SnapshotSto
   }
 
   const strip = div("agent-select-strip");
+  const left = div("agent-select-group agent-select-group-left");
+  const right = div("agent-select-group agent-select-group-right");
   for (const player of ordered.left.players) {
-    strip.append(agentSelectCard(player, ordered.left, "left"));
+    left.append(agentSelectCard(player, ordered.left, "left"));
   }
   for (const player of ordered.right.players) {
-    strip.append(agentSelectCard(player, ordered.right, "right"));
+    right.append(agentSelectCard(player, ordered.right, "right"));
   }
 
+  strip.append(left, right);
   page.append(strip);
   return page;
 }

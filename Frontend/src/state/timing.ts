@@ -107,11 +107,16 @@ export function topbarTimer(
   now: number,
   frozen: boolean,
 ): number | null {
-  if (snapshot.match === null || isAgentSelect(snapshot)) {
+  if (snapshot.match === null) {
     return null;
   }
 
   const round = snapshot.match.round;
+  if (isAgentSelect(snapshot)) {
+    const explicit = remainingMs(round.phaseEndsAt, snapshot, receivedAt, now, frozen);
+    return explicit ?? (frozen ? 60_000 : Math.max(0, 60_000 - (now - receivedAt)));
+  }
+
   const target = round.phase === "combat" ? round.phaseEndsAt : round.roundStartsAt;
   return remainingMs(target, snapshot, receivedAt, now, frozen);
 }

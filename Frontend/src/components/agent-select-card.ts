@@ -3,7 +3,6 @@ import type { PlayerSnapshot, TeamSnapshot } from "@obvs/protocol";
 import { agentFor, roleIcon } from "../assets/catalog.js";
 import { displayName } from "../state/format.js";
 import { div, img, span } from "../ui/dom.js";
-import { lockIcon } from "../ui/icons.js";
 
 export function agentSelectCard(
   player: PlayerSnapshot,
@@ -31,13 +30,8 @@ export function agentSelectCard(
   }
 
   const copy = div("agent-select-copy");
-  const nameLine = div(
-    "agent-select-name-line",
-    span("agent-select-player", displayName(player.name)),
-    locked ? lockIcon("agent-select-lock") : span("agent-select-lock-placeholder", ""),
-  );
   copy.append(
-    nameLine,
+    span("agent-select-player", displayName(player.name)),
     span("agent-select-agent", asset?.name ?? "—"),
   );
   card.append(copy);

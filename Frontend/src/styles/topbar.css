@@ -154,9 +154,9 @@
 
 .topbar-pips {
   position: absolute;
-  top: 121px;
+  top: 80px;
   display: flex;
-  gap: 6px;
+  gap: 10px;
 }
 
 .topbar-pips-left {
@@ -164,7 +164,7 @@
 }
 
 .topbar-pips-right {
-  right: 163px;
+  right: 165px;
   justify-content: flex-end;
 }
 

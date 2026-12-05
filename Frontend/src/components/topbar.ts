@@ -42,7 +42,7 @@ export function renderTopbar(snapshot: BroadcastSnapshot, store: SnapshotStore, 
     ),
   );
 
-  if (!agentSelect && !final) {
+  if (!final) {
     const timer = span("topbar-timer", formatTimer(topbarTimer(snapshot, store.receivedAt, now, frozen)));
     timer.dataset.timer = "topbar";
     center.append(timer);

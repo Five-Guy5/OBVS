@@ -115,7 +115,7 @@ export function buildGallery(): void {
 <body>
   <h1>OBVS UI review</h1>
   <p class="intro">Current renders are transparent and shown over a checkerboard. Reference images include the game background, so compare the overlay geometry, spacing, and scale rather than the scene.</p>
-  <p class="intro">Regenerate with <code>npm run test:ui -w @obvs/frontend</code>. Live card, leaderboard, and timeout row/band captures use native design size; live cards force <code>--card-scale: 1</code> before capture.</p>
+  <p class="intro">Regenerate with <code>npm run test:ui -w @obvs/frontend</code>. Live, leaderboard, timeout, and agent-select card/row captures use native design size; live cards force <code>--card-scale: 1</code> before capture.</p>
   ${cards.join("\n")}
   ${pages.join("\n")}
 </body>
