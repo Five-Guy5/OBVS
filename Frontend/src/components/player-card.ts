@@ -21,7 +21,7 @@ export function playerCard(
   const card = div(`player-card ${side} side-${team.side}${dead ? " dead" : ""}`);
 
   const art = `/assets/ui/cards/${team.side}${dead ? "-dead" : ""}.png`;
-  card.append(img(art, "player-card-bg", ""), div("player-card-bottom"));
+  card.append(img(art, "player-card-bg", ""));
 
   const agent = div("player-card-agent");
   if (asset !== null) {

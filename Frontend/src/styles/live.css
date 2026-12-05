@@ -40,8 +40,8 @@
   bottom: 0;
   left: 0;
   z-index: 5;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.16);
+  height: 2px;
+  background: rgba(255, 255, 255, 0.18);
   content: "";
 }
 
@@ -72,15 +72,6 @@
   object-fit: fill;
 }
 
-.player-card-bottom {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 43px;
-  background: #0b0f16;
-  opacity: 0.8;
-}
 
 /* The exported baseplates are left-oriented for defense and right-oriented for
    attack. Mirror only when the displayed side differs from the asset. */
@@ -385,10 +376,6 @@
 }
 
 
-.player-card.dead .player-card-bottom {
-  display: none;
-}
-
 .player-card.dead .player-card-agent-img {
   filter: grayscale(1);
 }
@@ -423,9 +410,9 @@
 
 .player-card-dead-bottom {
   position: absolute;
-  right: 14px;
+  right: 7px;
   bottom: 8px;
-  left: 13px;
+  left: 7px;
   display: flex;
   align-items: center;
   gap: 12px;

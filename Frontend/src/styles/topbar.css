@@ -24,8 +24,14 @@
     #28171e 84%,
     #481923 100%
   );
-  -webkit-mask: url("/assets/ui/topbar/top-hud.png") center / 100% 100% no-repeat;
-  mask: url("/assets/ui/topbar/top-hud.png") center / 100% 100% no-repeat;
+  -webkit-mask-image: url("/assets/ui/topbar/top-hud-mask.png");
+  -webkit-mask-position: center;
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-image: url("/assets/ui/topbar/top-hud-mask.png");
+  mask-position: center;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
   filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.28));
 }
 
@@ -148,7 +154,7 @@
 
 .topbar-pips {
   position: absolute;
-  top: 118px;
+  top: 88px;
   display: flex;
   gap: 6px;
 }
@@ -176,7 +182,7 @@
 .topbar-spike {
   position: absolute;
   top: 116px;
-  left: calc(50% + 9px);
+  left: 50%;
   width: 78px;
   height: 60px;
   transform: translateX(-50%);
