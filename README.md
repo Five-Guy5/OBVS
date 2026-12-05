@@ -27,7 +27,10 @@ npm install
 npm run build      # protocol, then frontend, client, and server
 npm test           # protocol tests and workspace tests
 npm run typecheck  # builds the protocol first, then typechecks every workspace
+npm run test:ui    # Playwright page render checks; gallery in Frontend/test-results/ui
 ```
+
+The first UI test run needs `npx playwright install chromium` once.
 
 The frontend dev server runs with `npm run dev -w @obvs/frontend`.
 

@@ -12,6 +12,36 @@ npm run test
 
 Expected: the full workspace test suite passes, including the new `Server/test/live-ui.test.ts` and `Frontend/test/selectors.test.ts`.
 
+## 1b. Playwright UI render tests
+
+One-time browser install:
+
+```powershell
+npx playwright install chromium
+```
+
+Run the visual suite from the repository root:
+
+```powershell
+npm run test:ui
+```
+
+The suite starts its own Vite server on `127.0.0.1:4175`, so it can run alongside the manual dev server on 5173. It loads every fixture route and major state at 1920x1080, checks render invariants, and captures screenshots. It does not need the Server.
+
+Open the side-by-side review gallery after a run:
+
+```text
+Frontend/test-results/ui/index.html
+```
+
+The gallery pairs current renders with the design examples in `Frontend/designs`; the references include the game background, so compare the overlay itself. It also includes native 422x125 live card close-ups. Individual captures and attachments are under:
+
+- `Frontend/test-results/ui/current/`
+- `Frontend/test-results/ui/cards/`
+- `Frontend/playwright-report/index.html`
+
+To watch the run, use `npm run test:ui:headed -w @obvs/frontend`.
+
 ## 2. Start the Server and Frontend
 
 Terminal A:
@@ -63,7 +93,7 @@ For a remote server, append `&server=ws://SERVER:3001`. Use `wss://` when the pa
 Check:
 
 1. Transparent background, no scrollbars, no browser chrome.
-2. `/live`: topbar and five cards on each side; dead cards carry a `DEAD` text label; missing agent/weapon/armor/credits/KDA/ult render as designed placeholders, never `null`/`NaN` or broken images.
+2. `/live`: topbar and five cards on each side; dead cards use the full-size grayscale portrait cropped at the 56px line, with no `DEAD` text label; missing agent/weapon/armor/credits/KDA/ult render as designed placeholders, never `null`/`NaN` or broken images.
 3. `/leaderboard`: five economy rows per side; negative buy spend, credits, weapon, armor, KDA, and the segmented ult ring; missing player uses `PLAYER`, `—`, and `?`.
 4. `/timeout`: tactical timeout shows `TIMEOUT` and a 60s countdown; `?fixture=tech` or a tech pause shows `TECH PAUSE` and no countdown; no active pause shows `TIMEOUT` and `--:--`.
 5. `/agent-select`: ten centered cards; locked cards are full color with role icon and lock glyph; unlocked/no-pick cards are grayscale/undecided; Sage art is present.
