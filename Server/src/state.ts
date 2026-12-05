@@ -10,6 +10,7 @@ import type {
   RoundResult,
   RoundState,
   PauseState,
+  Scene,
   SpikeState,
   TeamId,
   TimeoutConfig,
@@ -31,6 +32,11 @@ export interface PlayerState {
   kda: PlayerKda | null;
   ult: PlayerUlt | null;
   spikeCarrier: boolean | null;
+  locked: boolean | null;
+  /** Money spent during the current buy, derived from scoreboard money decreases. */
+  roundSpend: number | null;
+  /** Last scoreboard money, used to derive roundSpend. */
+  lastMoney: number | null;
   availability: FieldAvailabilityMap<PlayerField>;
 }
 
@@ -44,6 +50,14 @@ export interface MatchState {
   map: string | null;
   gameMode: string | null;
   round: RoundState;
+  scene: Scene | null;
+  sceneStartedAt: string | null;
+  /** End of the current shopping/combat/end phase. */
+  phaseEndsAt: string | null;
+  /** Start of the current/upcoming Round Phase (combat). */
+  roundStartsAt: string | null;
+  /** Start of the current/upcoming buy phase. */
+  buyStartsAt: string | null;
   spike: SpikeState | null;
   /** Active manual pause; null when play is running. */
   pause: PauseState | null;
@@ -69,6 +83,11 @@ export function initialMatchState(): MatchState {
     map: null,
     gameMode: null,
     round: { number: 0, phase: "shopping" },
+    scene: null,
+    sceneStartedAt: null,
+    phaseEndsAt: null,
+    roundStartsAt: null,
+    buyStartsAt: null,
     spike: null,
     pause: null,
     timeoutsUsed: [0, 0],
@@ -122,6 +141,9 @@ export function applyEvent(
         running: !base.ended,
         map: map ?? base.map,
         gameMode: gameMode ?? base.gameMode,
+        // The scene is independent of the map; a new map must not erase agent select.
+        scene: state.scene,
+        sceneStartedAt: state.sceneStartedAt,
         availability: {
           ...base.availability,
           ...(map === undefined ? {} : { map: { source: "gep", updatedAt: at } }),
@@ -142,6 +164,7 @@ export function applyEvent(
           agent: entry.agent,
           teamId: entry.teamId,
           slot: entry.slot,
+          locked: entry.locked ?? current.locked,
           availability: { ...current.availability, agent: { source: "gep", updatedAt: at } },
         };
       }
@@ -155,15 +178,17 @@ export function applyEvent(
       // A pause never outlives its round; a new one or the end phase releases it.
       const roundEnded =
         newRound || event.payload.phase === "end" || event.payload.phase === "game_end";
+      const timing = roundTiming(round.number, round.phase, at);
 
       return {
         ...state,
         running: !state.ended,
         round,
+        ...timing,
         pause: roundEnded ? null : state.pause,
         // The spike and alive flags belong to one round; a new round starts unknown.
         spike: newRound ? null : state.spike,
-        players: newRound ? resetPlayersAlive(state.players) : state.players,
+        players: newRound ? resetPlayersForRound(state.players) : state.players,
         availability: { ...state.availability, round: { source: "gep", updatedAt: at } },
       };
     }
@@ -193,6 +218,10 @@ export function applyEvent(
       return {
         ...state,
         spike: { status: action, site: site ?? state.spike?.site ?? null },
+        // A plant resets the round clock to the 45 s detonation window.
+        ...(action === "planted" && state.round.phase === "combat"
+          ? { phaseEndsAt: new Date(atMs + SPIKE_MS).toISOString() }
+          : {}),
         availability: { ...state.availability, spike: { source: "gep", updatedAt: at } },
       };
     }
@@ -218,6 +247,11 @@ export function applyEvent(
           availability[field] = { source: "gep", updatedAt: at };
         }
 
+        const spent =
+          current.lastMoney !== null && entry.money < current.lastMoney
+            ? (current.roundSpend ?? 0) + (current.lastMoney - entry.money)
+            : current.roundSpend ?? 0;
+
         players[entry.puuid] = {
           ...current,
           name: entry.name,
@@ -231,6 +265,8 @@ export function applyEvent(
             equipped: current.weapon?.equipped ?? null,
           },
           money: entry.money,
+          roundSpend: spent,
+          lastMoney: entry.money,
           kda: { kills: entry.kills, deaths: entry.deaths, assists: entry.assists },
           ult: { points: entry.ult.points, max: entry.ult.max },
           spikeCarrier: entry.spikeCarrier,
@@ -276,12 +312,18 @@ export function applyEvent(
           return {
             ...state,
             spike: { status: "planted", site: state.spike?.site ?? null },
+            ...(state.round.phase === "combat"
+              ? { phaseEndsAt: new Date(atMs + SPIKE_MS).toISOString() }
+              : {}),
             availability: { ...state.availability, spike: { source: "manual", updatedAt: at } },
           };
 
         case "tech_pause_toggle": {
           if (state.pause?.kind === "tech") {
-            return { ...state, pause: null };
+            return {
+              ...shiftPhaseTimes(state, atMs - Date.parse(state.pause.startedAt), atMs),
+              pause: null,
+            };
           }
 
           // A running tactical timeout keeps its clock; the toggle only starts a tech pause.
@@ -303,7 +345,7 @@ export function applyEvent(
           timeoutsUsed[teamId] += 1;
 
           return {
-            ...state,
+            ...shiftPhaseTimes(state, timeout.durationMs, atMs),
             pause: {
               kind: "timeout",
               teamId,
@@ -331,14 +373,80 @@ export function applyEvent(
         winningTeamId: event.payload.winningTeamId ?? scoreLeader(state.roundsWon),
       };
 
-    // Screen toggles, raw GEP, and frames carry nothing the snapshot shows yet.
     case "scene":
+      return { ...state, scene: event.payload.scene, sceneStartedAt: at };
+
+    // Screen toggles, raw GEP, and frames carry nothing the snapshot shows yet.
     case "shop":
     case "scoreboard.screen":
     case "gep.raw":
     case "frame":
       return state;
   }
+}
+
+const BUY_MS = 30_000;
+const BUY_FIRST_OF_HALF_MS = 45_000;
+// GEP reports the phase transition about a second after the game clock starts;
+// 99s aligns the overlay with the in-game round timer (same as Spectra).
+const COMBAT_MS = 99_000;
+const SPIKE_MS = 45_000;
+const POST_ROUND_MS = 7_000;
+
+/** Standard-mode phase timing; buy is longer for the first round of each half. */
+function roundTiming(
+  roundNumber: number,
+  phase: RoundState["phase"],
+  at: string,
+): Pick<MatchState, "phaseEndsAt" | "roundStartsAt" | "buyStartsAt"> {
+  const atMs = Date.parse(at);
+
+  if (phase === "shopping") {
+    const buyMs = buyDuration(roundNumber);
+    return {
+      buyStartsAt: at,
+      phaseEndsAt: new Date(atMs + buyMs).toISOString(),
+      roundStartsAt: new Date(atMs + buyMs).toISOString(),
+    };
+  }
+
+  if (phase === "combat") {
+    return {
+      buyStartsAt: null,
+      phaseEndsAt: new Date(atMs + COMBAT_MS).toISOString(),
+      roundStartsAt: at,
+    };
+  }
+
+  if (phase === "end") {
+    const nextBuy = new Date(atMs + POST_ROUND_MS);
+    return {
+      buyStartsAt: nextBuy.toISOString(),
+      phaseEndsAt: nextBuy.toISOString(),
+      roundStartsAt: new Date(nextBuy.getTime() + buyDuration(roundNumber + 1)).toISOString(),
+    };
+  }
+
+  return { buyStartsAt: null, phaseEndsAt: null, roundStartsAt: null };
+}
+
+function buyDuration(roundNumber: number): number {
+  return roundNumber === 1 || roundNumber === 13 ? BUY_FIRST_OF_HALF_MS : BUY_MS;
+}
+
+/** A tactical timeout or tech pause freezes the game clock for its full duration. */
+function shiftPhaseTimes(state: MatchState, deltaMs: number, afterMs: number): MatchState {
+  const shift = (value: string | null): string | null =>
+    value === null || Date.parse(value) <= afterMs
+      ? value
+      : new Date(Date.parse(value) + deltaMs).toISOString();
+
+  return {
+    ...state,
+    phaseEndsAt: shift(state.phaseEndsAt),
+    roundStartsAt: shift(state.roundStartsAt),
+    buyStartsAt: shift(state.buyStartsAt),
+  };
 }
 
 function emptyPlayer(puuid: string, teamId: TeamId): PlayerState {
@@ -355,6 +463,9 @@ function emptyPlayer(puuid: string, teamId: TeamId): PlayerState {
     kda: null,
     ult: null,
     spikeCarrier: null,
+    locked: null,
+    roundSpend: null,
+    lastMoney: null,
     availability: {},
   };
 }
@@ -410,13 +521,13 @@ function teamEliminated(state: MatchState, teamId: TeamId): boolean {
 }
 
 /** A new round clears stale kills from the previous round. */
-function resetPlayersAlive(players: Record<string, PlayerState>): Record<string, PlayerState> {
+function resetPlayersForRound(players: Record<string, PlayerState>): Record<string, PlayerState> {
   const reset: Record<string, PlayerState> = {};
 
   for (const [puuid, player] of Object.entries(players)) {
     const availability = { ...player.availability };
     delete availability.alive;
-    reset[puuid] = { ...player, alive: null, availability };
+    reset[puuid] = { ...player, alive: null, roundSpend: 0, availability };
   }
 
   return reset;

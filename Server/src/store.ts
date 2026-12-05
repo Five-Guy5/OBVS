@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import {
   closeSync,
+  existsSync,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -7,6 +9,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -57,6 +60,7 @@ const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d
  */
 export class GroupStore {
   readonly #directory: string | null;
+  readonly #assetsDirectory: string | null;
   readonly #defaultProduction: ProductionConfig;
   readonly #maxSeriesOnlyGroups: number;
   readonly #records = new Map<string, GroupRecord>();
@@ -72,6 +76,7 @@ export class GroupStore {
     maxSeriesOnlyGroups = DEFAULT_MAX_SERIES_ONLY_GROUPS,
   ) {
     this.#directory = dataDir === null ? null : join(dataDir, "groups");
+    this.#assetsDirectory = dataDir === null ? null : join(dataDir, "assets");
     this.#defaultProduction = structuredClone(defaultProduction);
     this.#maxSeriesOnlyGroups = maxSeriesOnlyGroups;
 
@@ -91,6 +96,31 @@ export class GroupStore {
 
   config(groupCode: string): ConfigRecord | null {
     return this.#records.get(groupCode)?.config ?? null;
+  }
+
+  /** Save an uploaded team logo; the returned name is safe for a URL path. */
+  saveAsset(groupCode: string, extension: "png" | "jpg" | "jpeg" | "webp", bytes: Buffer): string {
+    if (this.#assetsDirectory === null || !GROUP_CODE_PATTERN.test(groupCode)) {
+      throw new Error("Asset storage needs a data directory and a valid group code.");
+    }
+
+    const directory = join(this.#assetsDirectory, groupCode);
+    mkdirSync(directory, { recursive: true });
+    const name = `${randomUUID()}.${extension}`;
+    writeFileSync(join(directory, name), bytes, { mode: 0o644 });
+    return name;
+  }
+
+  /** Resolve an uploaded asset, refusing anything that is not a generated image name. */
+  assetFile(groupCode: string, name: string): string | null {
+    if (this.#assetsDirectory === null || !GROUP_CODE_PATTERN.test(groupCode)) {
+      return null;
+    }
+    if (!/^[0-9a-f-]{36}\.(?:png|jpe?g|webp)$/i.test(name)) {
+      return null;
+    }
+    const file = join(this.#assetsDirectory, groupCode, name);
+    return existsSync(file) ? file : null;
   }
 
   /** `production` must already be validated. Throws when the change cannot be saved. */

@@ -1,18 +1,7 @@
-import {
-  agentSelectPage,
-  autoswitchPage,
-  liveMatchPage,
-  timeoutPage,
-  type Page,
-} from "./pages.js";
+export const ROUTES = ["/live", "/leaderboard", "/agent-select", "/timeout", "/autoswitch"] as const;
+export type Route = (typeof ROUTES)[number];
 
-export const routes: Record<string, Page> = {
-  "/live": liveMatchPage,
-  "/agent-select": agentSelectPage,
-  "/autoswitch": autoswitchPage,
-  "/timeout": timeoutPage,
-};
-
-export function resolveRoute(pathname: string): Page {
-  return routes[pathname.replace(/\/+$/, "")] ?? autoswitchPage;
+export function resolveRoute(pathname: string): Route {
+  const normalized = pathname.replace(/\/+$/, "") || "/autoswitch";
+  return ROUTES.includes(normalized as Route) ? (normalized as Route) : "/autoswitch";
 }

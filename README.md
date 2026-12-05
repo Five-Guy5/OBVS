@@ -27,7 +27,10 @@ npm install
 npm run build      # protocol, then frontend, client, and server
 npm test           # protocol tests and workspace tests
 npm run typecheck  # builds the protocol first, then typechecks every workspace
+npm run test:ui    # Playwright page render checks; gallery in Frontend/test-results/ui
 ```
+
+The first UI test run needs `npx playwright install chromium` once.
 
 The frontend dev server runs with `npm run dev -w @obvs/frontend`.
 
@@ -42,10 +45,13 @@ development. `OBVS_MAX_PAYLOAD_BYTES` defaults to `8388608`, and `OBVS_IDLE_TIME
 Frontends subscribe to Broadcast on a separate port, `OBVS_BROADCAST_PORT` (default `3001`), with
 the group code in the query string: `ws://localhost:3001/?groupCode=obvs-demo`. Each subscriber
 gets the full snapshot immediately, then a full snapshot on every change, at most 10 per second.
-Broadcast is read-only and needs no key, and snapshots never carry the auth key or Match Secret.
-`OBVS_HOST` binds every port. `OBVS_MAX_SUBSCRIBERS` caps open subscriber sockets (default `256`).
-Frontends never need to send anything, so inbound Broadcast frames are capped at 1 KiB, and a
-subscriber more than 4 MiB behind is dropped so it reconnects with a fresh snapshot. Ingest checks
+Broadcast needs no key, and snapshots never carry the auth key or Match Secret. It is read-only
+except for two small control frames: `{"type":"display.flip"}` toggles the cosmetic left/right
+overlay order, and `{"type":"ping"}` returns `{"type":"pong"}`. Control frames are rate-limited and
+scoped by group code; the flip is not a security boundary. `OBVS_HOST` binds every port.
+`OBVS_MAX_SUBSCRIBERS` caps open subscriber sockets (default `256`). Inbound Broadcast frames are
+capped at 1 KiB, and a subscriber more than 4 MiB behind is dropped so it reconnects with a fresh
+snapshot. Ingest checks
 every payload field Match state reads and drops a malformed event without ending the Match. Each
 endpoint logs one `[ingest]`, `[broadcast]`, or `[admin]` line per connection, logon, subscription,
 push, and request, and Ctrl+C shuts down cleanly.
@@ -91,9 +97,30 @@ allowed while a Match is held: the map's key is closed so a later event cannot r
 | `DELETE /groups/<code>/series/maps/<n>` | Remove the nth (1-based) recorded map result |
 | `POST /groups/<code>/series/reset` | Start a new Series now |
 | `DELETE /groups/<code>/series` | Forget the group's Series entirely; refused while a Match is held |
+| `POST /groups/<code>/end-map` | End the live Match when GEP cannot (custom games); refused if none is live |
+| `DELETE /groups/<code>/match` | Clear a stuck live Match without restarting the Server |
+| `POST /groups/<code>/assets` | Upload a team logo (`image/png`, `image/jpeg`, or `image/webp`, max 2 MB) |
+| `GET /assets/<code>/<file>` | Public, immutable team-logo bytes used by the overlay |
 | `GET /status` | Live Matches, Observer connectivity, subscribers, event rate, latency, CV state, and recent errors |
 | `GET /logs` | Recent structured logs; optional `level`, `groupCode`, and `limit` filters |
 | `GET /groups/<code>/client-logs` | Download the latest Client log uploaded over that group's ingest socket |
+
+The Client settings window includes a **Team identity** section for each group. It loads the
+current config through the admin API, saves team names, tricodes, and logos, and uploads a local
+image with a file picker. Set `OBVS_ADMIN_KEY` on the Server, save the same key in the Client, and
+keep the default config URL (`http://127.0.0.1:3002`) for a local OBS setup. Uploaded logos are
+served by the admin HTTP server at an immutable `/assets/...` URL; the overlay only stores that
+URL in the config, so snapshots stay small. Team 1 is fixed to the attack side and Team 2 to
+defense, matching GEP `team 0`/`team 1`. If a Match Secret is rejected because an old Client
+instance still holds the group code, the Client retries a stale stored secret and then tries
+to clear the Match once using the saved admin key. **Clear stuck match** in the same section is
+the manual fallback; do not restart the Server.
+
+Custom games do not emit `match_end`. The Client ends the map automatically on
+`round_phase=game_end`; if that is missed, use the **End map** hotkey (default
+`Control+Shift+5`) or `POST /groups/<code>/end-map`. GEP has no pause or tactical-timeout signal,
+so the overlay can only freeze its clock when the operator presses the tech-pause or timeout
+hotkey.
 
 The Server keeps the newest 1000 structured log lines in memory; connection events, errors, and
 event counts are recorded there, and auth keys and Match Secrets are redacted before storage.
@@ -137,10 +164,13 @@ breaks every TypeScript consumer that uses the changed shape in the same build.
 - `PROTOCOL_VERSION` is the wire version (currently `1`), separate from the package version.
 - `SUPPORTED_INGEST_VERSIONS` lists the schema versions the server accepts. The chosen server stack
   must gate logons on that list before parsing an event.
-- When the wire format changes, add `Protocol/src/v2/`, keep the previous version in the supported
-  list, and let `@obvs/protocol` re-export the current shapes. Older schemas stay reachable as
-  `@obvs/protocol/v1`, `@obvs/protocol/v2`, and so on. The event format is versioned, and the server
-  must keep accepting at least the previous schema version.
+- Additive optional fields are allowed within a wire version; consumers must treat them as absent
+  when an older producer omits them. The live UI additions (`display`, `scene`, optional round
+  timing, `locked`, `roundSpend`, and `regen` armor) follow that rule and remain v1.
+- When a wire format change is breaking, add `Protocol/src/v2/`, keep the previous version in the
+  supported list, and let `@obvs/protocol` re-export the current shapes. Older schemas stay reachable
+  as `@obvs/protocol/v1`, `@obvs/protocol/v2`, and so on. The event format is versioned, and the
+  server must keep accepting at least the previous schema version.
 
 CI (`.github/workflows/ci.yml`) verifies the component layout, runs the protocol and workspace
 tests, and builds protocol, frontend, client, and server.

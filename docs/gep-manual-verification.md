@@ -317,6 +317,52 @@ The Server currently accepts Client version `0.1.0` only. If it replies
 `Unsupported client version`, align `SUPPORTED_CLIENT_VERSIONS` in
 `Server/src/logon.ts` with `Client/package.json`.
 
+## Custom-game behavior now handled by the Client
+
+The Client adapter turns GEP updates into the Server's existing typed events. In a custom
+game, expect the following:
+
+- `match_info.roster_N` carries `name`, `player_id`, `character`, `locked`, `local`, and
+  `teammate`, but no team. The Client assigns allies to the local team and enemies to the
+  other team, then corrects them when `scoreboard.team` or `match_info.team` reveals the
+  local side.
+- `match_info.scoreboard_N` is authoritative for `team`, KDA, money, alive, armor,
+  weapon, spike carrier, and ultimate points. GEP `team 0` always starts attack and
+  `team 1` always starts defense; these IDs do not change at halftime.
+- Agent, weapon, armor, and map internal IDs are normalized before they reach the Server.
+- `round_phase=game_start` is intentionally ignored; `shopping` follows immediately.
+- `match_end` is not emitted in custom games. Use the **End map** hotkey
+  (`Control+Shift+5` by default) or the admin endpoint after the final round.
+- GEP has no pause or tactical-timeout key. Use the manual hotkeys; there is no automatic
+  detection path in the current GEP build. The topbar freezes while a manual tech pause or
+  timeout is active.
+- The combat countdown uses 99 seconds because GEP reports the transition about one second
+  after the in-game clock starts.
+
+Team names, tricodes, and logos are edited in the Client settings window under **Team
+identity**. The admin key and config URL are in the same window; logo uploads use a file
+picker and are served by the admin HTTP server.
+
+If a startup logon reports `Match Secret rejected or missing`, an older Client instance or
+Match still holds the group code. The Client automatically retries a stale stored secret and,
+when an admin key is saved, attempts to clear the stuck Match once. Use **Clear stuck match** in
+the Config API section (it calls `DELETE /groups/<code>/match` with the admin key) if that
+automatic attempt cannot run; do not restart the Server.
+
+## Local capture replay result
+
+The single-player custom capture in this branch was replayed through `GepAdapter` and the real
+Server on 2026-12-05. The resulting Broadcast snapshot contained:
+
+- map `Ascent`, game mode `bomb`, round 24;
+- the captured player `Pyrallux` as agent `Iso`, on GEP team 1, with scoreboard credits;
+- final round score 13-11 and 24 recorded round results;
+- one completed Series map with the correct winner.
+
+This proves the adapter-to-ingest-to-reducer path. It does not replace the ten-player custom
+BO3 run; the capture only contains one player, so enemy roster and all-player scoreboard
+behavior still need the live validation in the checklist.
+
 ## 10. What to record on PR #42
 
 Paste a short result into the PR, for example:

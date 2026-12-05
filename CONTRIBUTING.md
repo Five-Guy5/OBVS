@@ -43,7 +43,10 @@ npm install
 npm test
 npm run build
 npm run typecheck
+npm run test:ui
 ```
+
+The first time you run the UI checks, install the browser once with `npx playwright install chromium`.
 
 If a command does not exist yet, use the commands listed in the README or ask a maintainer.
 

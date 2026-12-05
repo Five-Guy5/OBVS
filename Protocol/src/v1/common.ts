@@ -9,8 +9,9 @@ export type V1ProtocolVersion = typeof V1_PROTOCOL_VERSION;
 export type TeamId = 0 | 1;
 export type TeamSide = "attack" | "defense";
 export type RoundPhase = "shopping" | "combat" | "end" | "game_end";
-export type ArmorTier = "none" | "light" | "heavy";
+export type ArmorTier = "none" | "light" | "heavy" | "regen";
 export type DataSource = "gep" | "cv" | "manual";
+export type Scene = "main_menu" | "agent_select" | "practice_range" | "in_game";
 export type SpikeSite = "A" | "B" | "C";
 export type SpikeStatus = "carried" | "planted" | "defused" | "detonated";
 

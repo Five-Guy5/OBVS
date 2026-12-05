@@ -178,6 +178,18 @@ test('stops at game_end and discards the match secret', () => {
   assert.equal('matchSecret' in next.sent[0], false);
 });
 
+test('ends a custom-game map from the operator hotkey', () => {
+  const { session, sockets, changes } = createSession();
+  const socket = goLive(session, sockets);
+  const before = socket.sent.length;
+
+  assert.equal(session.endMap(), 'sent');
+  assert.equal(session.status.state, 'idle');
+  const event = socket.sent.slice(before).find((entry) => entry.type === 'match.end');
+  assert.deepEqual(event.payload, { winningTeamId: null });
+  assert.deepEqual(changes.map((status) => status.state).slice(-2), ['stopping', 'idle']);
+});
+
 test('manual disconnect keeps the secret for a mid-match reconnect', () => {
   const { session, sockets } = createSession();
   goLive(session, sockets);
@@ -512,7 +524,7 @@ test('discards the secret and outbox when the match ends', () => {
   assert.equal('matchSecret' in next.sent[0], false);
 });
 
-test('a rejected resume discards the stored secret and outbox', () => {
+test('a rejected resume discards the stored secret and retries with a fresh Match', () => {
   const outbox = new FakeOutbox();
   const { session, sockets } = createSession({ outbox });
   session.restore(storedSession('stale-secret', [storedEvent('stale-1')]));
@@ -521,13 +533,15 @@ test('a rejected resume discards the stored secret and outbox', () => {
   sockets[0].open();
   sockets[0].receive({ accepted: false, reason: 'Match Secret rejected or missing.' });
 
-  assert.equal(session.status.state, 'idle');
+  assert.equal(session.status.state, 'connecting');
   assert.deepEqual(outbox.last(), { cleared: true });
+  assert.equal(sockets.length, 2);
 
-  session.connect();
-  const next = sockets.at(-1);
+  const next = sockets[1];
   next.open();
   assert.equal('matchSecret' in next.sent[0], false);
+  next.receive(accepted);
+  assert.equal(session.status.state, 'live');
 });
 
 test('keeps retrying a resume while the server still sees the old socket', (t) => {
