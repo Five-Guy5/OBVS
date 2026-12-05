@@ -106,7 +106,7 @@ export function buildGallery(): void {
   a { color: inherit; }
   .current img { display: block; width: 100%; background-color: #1b222b; background-image: repeating-conic-gradient(#242c36 0 25%, #1a2028 0 50%); background-size: 24px 24px; border: 1px solid #2c3641; }
   .references { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-  .reference img { display: block; width: 100%; max-height: 520px; object-fit: contain; background: #171d24; border: 1px solid #2c3641; }
+  .reference img { display: block; max-width: 100%; max-height: 520px; object-fit: contain; background: #171d24; border: 1px solid #2c3641; }
   figcaption { margin-top: 5px; color: #8f9aa7; font-size: 12px; }
   .muted { color: #6f7b88; }
   @media (max-width: 1100px) { .compare { grid-template-columns: 1fr; } }
