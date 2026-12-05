@@ -64,3 +64,16 @@ export function signalIcon(className = "signal-icon"): SVGSVGElement {
   svg.append(circle, path);
   return svg;
 }
+
+
+export function skullIcon(className = "skull-icon"): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", className);
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M12 2a7 7 0 0 0-7 7c0 2.2 1 4 2.6 5.1V17a3 3 0 0 0 3 3h2.8a3 3 0 0 0 3-3v-2.9A6.9 6.9 0 0 0 19 9a7 7 0 0 0-7-7Zm-2.5 8.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3ZM10 16v-2h4v2h-4Z");
+  path.setAttribute("fill", "currentColor");
+  svg.append(path);
+  return svg;
+}

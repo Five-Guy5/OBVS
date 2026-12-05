@@ -5,7 +5,7 @@ import type { BroadcastSnapshot } from "@obvs/protocol";
 
 import { agentSelectFixture, idleFixture, leaderboardFixture, liveFixture, timeoutFixture } from "../src/data/fixtures.js";
 import { agentFor, armorIcon, weaponIcon } from "../src/assets/catalog.js";
-import { formatKda, formatMoney, formatSpend, formatTimer, ultState } from "../src/state/format.js";
+import { formatKda, formatKdaCompact, formatMoney, formatSpend, formatTimer, ultState } from "../src/state/format.js";
 import { orderedTeams } from "../src/state/order.js";
 import {
   autoswitchView,
@@ -109,6 +109,8 @@ describe("formatting", () => {
 
   it("formats missing player data with placeholders", () => {
     assert.equal(formatKda(null), "— / — / —");
+    assert.equal(formatKdaCompact(null), "—/—/—");
+    assert.equal(formatKdaCompact({ kills: 3, deaths: 14, assists: 15 }), "3/14/15");
     assert.equal(formatMoney(null), "—");
     assert.equal(formatSpend(null), null);
     assert.equal(formatSpend(0), null);
@@ -141,5 +143,23 @@ describe("asset catalog", () => {
     assert.equal(weaponIcon("Not a gun"), null);
     assert.match(armorIcon("regen") ?? "", /regen\.png$/);
     assert.equal(armorIcon("none"), null);
+  });
+});
+
+describe("fixture preview controls", () => {
+  it("flips the preview snapshot locally without a socket", async () => {
+    const { SnapshotStore } = await import("../src/data/store.js");
+    const store = new SnapshotStore({
+      groupCode: liveFixture.groupCode,
+      serverUrl: "",
+      fixture: liveFixture,
+    });
+    store.start();
+    assert.equal(store.snapshot?.display?.flipSides, false);
+    store.flip();
+    assert.equal(store.snapshot?.display?.flipSides, true);
+    store.flip();
+    assert.equal(store.snapshot?.display?.flipSides, false);
+    store.close();
   });
 });

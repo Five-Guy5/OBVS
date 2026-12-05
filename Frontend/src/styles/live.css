@@ -4,16 +4,16 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  --card-scale: 0.78;
+  --card-scale: 1;
 }
 
 .live-cards-left {
-  left: 0;
+  left: 6px;
   align-items: flex-start;
 }
 
 .live-cards-right {
-  right: 0;
+  right: 6px;
   align-items: flex-end;
 }
 
@@ -48,16 +48,32 @@
   object-fit: fill;
 }
 
-.player-card.right .player-card-bg {
+.player-card-bottom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 45px;
+  background: #0b0f16;
+  opacity: 0.8;
+}
+
+/* The exported baseplates are left-oriented for defense and right-oriented for
+   attack. Mirror only when the displayed side differs from the asset. */
+.player-card.left.side-attack .player-card-bg {
+  transform: scaleX(-1);
+}
+
+.player-card.right.side-defense .player-card-bg {
   transform: scaleX(-1);
 }
 
 .player-card-agent {
   position: absolute;
-  top: 16px;
+  top: 0;
   left: 0;
   width: 96px;
-  height: 84px;
+  height: 80px;
   overflow: hidden;
 }
 
@@ -69,8 +85,8 @@
 .player-card-agent-img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  object-position: center bottom;
+  object-fit: cover;
+  object-position: center top;
 }
 
 .player-card-agent-empty {
@@ -87,26 +103,36 @@
 .player-card-spike {
   position: absolute;
   top: 0;
-  right: 0;
-  width: 22px;
-  height: 22px;
+  left: 0;
+  width: 26px;
+  height: 26px;
   object-fit: contain;
+}
+
+.player-card.right .player-card-spike {
+  right: 0;
+  left: auto;
 }
 
 .player-card-observed {
   position: absolute;
-  top: 0;
-  left: 2px;
+  top: 1px;
+  right: 3px;
   width: 17px;
   height: 17px;
   color: #e7edf2;
 }
 
+.player-card.right .player-card-observed {
+  right: auto;
+  left: 3px;
+}
+
 .player-card-main {
   position: absolute;
-  top: 12px;
-  right: 13px;
-  bottom: 8px;
+  top: 10px;
+  right: 14px;
+  bottom: 6px;
   left: 102px;
   display: flex;
   flex-direction: column;
@@ -114,7 +140,7 @@
 
 .player-card.right .player-card-main {
   right: 102px;
-  left: 13px;
+  left: 14px;
   text-align: right;
 }
 
@@ -130,11 +156,11 @@
 }
 
 .player-card-name {
-  max-width: 160px;
+  max-width: 180px;
   overflow: hidden;
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 22px;
+  font-size: 28px;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -143,30 +169,35 @@
 .player-card-credits {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   font-family: var(--font-display);
   font-weight: 500;
-  font-size: 16px;
+  font-size: 19px;
   line-height: 1;
   white-space: nowrap;
 }
 
+.player-card .credit-icon {
+  width: 16px;
+  height: 16px;
+}
+
 .player-card-kda {
-  margin-top: 4px;
+  margin-top: 5px;
   color: #d5dbe1;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 18px;
   line-height: 1;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
 }
 
 .player-card-loadout {
   position: absolute;
   right: 0;
-  bottom: 30px;
+  bottom: 47px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .player-card.right .player-card-loadout {
@@ -176,19 +207,19 @@
 }
 
 .player-card-weapon {
-  max-width: 118px;
-  height: 30px;
+  max-width: 140px;
+  height: 32px;
   object-fit: contain;
 }
 
 .player-card-armor {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   object-fit: contain;
 }
 
 .player-card-dead {
-  color: var(--credit-negative);
+  color: #8d949d;
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 12px;
@@ -214,36 +245,44 @@
 
 .ult-meter {
   position: absolute;
-  bottom: 6px;
+  right: 10px;
+  bottom: 3px;
   left: 12px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 24px;
+  gap: 8px;
+  height: 28px;
 }
 
 .player-card.right .ult-meter {
   right: 12px;
-  left: auto;
+  left: 10px;
   flex-direction: row-reverse;
 }
 
 .ult-meter-icon {
-  width: 25px;
-  height: 25px;
+  width: 31px;
+  height: 31px;
+  flex: 0 0 auto;
   object-fit: contain;
 }
 
 .ult-meter-segments {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
+}
+
+.player-card.right .ult-meter-segments {
+  flex-direction: row-reverse;
 }
 
 .ult-segment {
-  width: 19px;
-  height: 6px;
-  border-radius: 1px;
+  flex: 1;
+  height: 12px;
+  min-width: 0;
+  border-radius: 2px;
   background: var(--ult-off);
 }
 
@@ -252,12 +291,21 @@
 }
 
 .ult-meter-ready {
+  flex: 1;
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 20px;
+  line-height: 1;
   letter-spacing: 1px;
   color: #fff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  text-shadow:
+    0 0 6px rgba(255, 255, 255, 0.55),
+    0 0 14px rgba(126, 214, 255, 0.35),
+    0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.player-card.right .ult-meter-ready {
+  text-align: right;
 }
 
 .ult-ring {
@@ -296,4 +344,91 @@
   height: 58%;
   object-fit: contain;
   transform: translate(-50%, -50%);
+}
+
+
+.player-card.dead .player-card-agent {
+  width: 60px;
+  height: 60px;
+}
+
+.player-card.dead .player-card-bg {
+  opacity: 1;
+}
+
+.player-card-dead-top {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  left: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.player-card.right .player-card-dead-top {
+  right: 82px;
+  left: 14px;
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.player-card.dead .player-card-name {
+  max-width: 220px;
+  color: #b7bdc5;
+  font-size: 25px;
+}
+
+.player-card-skull {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: #7f8790;
+  opacity: 0.9;
+}
+
+.player-card-dead-bottom {
+  position: absolute;
+  right: 14px;
+  bottom: 8px;
+  left: 13px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.player-card.right .player-card-dead-bottom {
+  flex-direction: row-reverse;
+}
+
+.player-card.dead .player-card-kda {
+  flex: 1;
+  margin: 0 0 0 22px;
+  color: #c4c9cf;
+  font-size: 17px;
+}
+
+.player-card.right.dead .player-card-kda {
+  margin: 0 22px 0 0;
+}
+
+.player-card.right .player-card-dead-bottom .player-card-kda {
+  text-align: right;
+}
+
+.player-card-dead-credits {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #c4c9cf;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.player-card.dead .player-card-dead-credits .credit-icon {
+  width: 15px;
+  height: 15px;
 }

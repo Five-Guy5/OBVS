@@ -74,6 +74,18 @@ export class SnapshotStore {
   }
 
   flip(): void {
+    // Preview fixtures have no socket; flip locally so OBS Interact still works.
+    if (this.#fixture !== undefined) {
+      if (this.#snapshot !== null) {
+        this.#snapshot = {
+          ...this.#snapshot,
+          display: { flipSides: !(this.#snapshot.display?.flipSides ?? false) },
+        };
+        this.#notify();
+      }
+      return;
+    }
+
     if (this.#socket?.readyState === WebSocket.OPEN) {
       this.#socket.send(JSON.stringify({ type: "display.flip" }));
     }

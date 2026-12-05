@@ -7,4 +7,5 @@ if (root === null) {
   throw new Error("Missing #root element");
 }
 
+root.focus();
 new App(root).start();

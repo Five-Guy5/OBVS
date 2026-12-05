@@ -24,7 +24,7 @@
 
 .topbar-team {
   position: absolute;
-  top: 17px;
+  top: 4px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -115,7 +115,7 @@
 
 .topbar-center {
   position: absolute;
-  top: 7px;
+  top: 15px;
   left: 0;
   width: 100%;
   text-align: center;
@@ -149,7 +149,7 @@
 
 .topbar-pips {
   position: absolute;
-  top: 108px;
+  top: 88px;
   display: flex;
   gap: 6px;
 }

@@ -78,7 +78,7 @@ function base(patch: Partial<BroadcastSnapshot> = {}): BroadcastSnapshot {
 }
 
 const leftPlayers = [
-  player("p1", "Waffles", "Neon", { ult: { points: 4, max: 7 } }),
+  player("p1", "Waffles", "Neon", { ult: { points: 3, max: 7 } }),
   player("p2", "Pyr", "Brimstone", { money: 0, kda: { kills: 6, deaths: 7, assists: 0 }, armor: "light", ult: { points: 0, max: 6 } }),
   player("p3", "Rapid Rare", "Killjoy", { money: 6700, kda: { kills: 1, deaths: 2, assists: 3 }, armor: "none", ult: { points: 2, max: 8 } }),
   player("p4", "LoafofToast", "Raze", { money: 200, kda: { kills: 300, deaths: 0, assists: 1 }, ult: { points: 8, max: 8 }, spikeCarrier: true }),

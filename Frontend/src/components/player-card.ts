@@ -1,10 +1,10 @@
 import type { PlayerSnapshot, TeamSnapshot } from "@obvs/protocol";
 
 import { agentFor, armorIcon, weaponIcon } from "../assets/catalog.js";
-import { displayName, formatKda, formatMoney } from "../state/format.js";
+import { displayName, formatKdaCompact, formatMoney } from "../state/format.js";
 import { div, img, span } from "../ui/dom.js";
-import { eyeIcon } from "../ui/icons.js";
-import { ultMeter } from "./ult-meter.js";
+import { eyeIcon, skullIcon } from "../ui/icons.js";
+import { ultMeter, ultRing } from "./ult-meter.js";
 
 const COIN = "/assets/icons/credits.png";
 const SPIKE = "/assets/icons/spike-carrier.png";
@@ -20,8 +20,8 @@ export function playerCard(
   const gun = weaponIcon(player.weapon?.equipped ?? player.weapon?.primary ?? null);
   const card = div(`player-card ${side} side-${team.side}${dead ? " dead" : ""}`);
 
-  const art = `/assets/ui/cards/${team.side}${dead ? "-dead" : ""}.png`;
-  card.append(img(art, "player-card-bg", ""));
+  const art = `/assets/ui/cards/${team.side}.png`;
+  card.append(img(art, "player-card-bg", ""), div("player-card-bottom"));
 
   const agent = div("player-card-agent");
   if (asset !== null) {
@@ -45,7 +45,7 @@ export function playerCard(
     span("player-card-name", displayName(player.name)),
     span("player-card-credits", img(COIN, "credit-icon", ""), formatMoney(player.money)),
   );
-  const kda = span("player-card-kda", formatKda(player.kda));
+  const kda = span("player-card-kda", formatKdaCompact(player.kda));
   const loadout = div("player-card-loadout");
   if (!dead && gun !== null) {
     const weapon = img(gun, "player-card-weapon", player.weapon?.equipped ?? player.weapon?.primary ?? "Weapon");
@@ -61,8 +61,27 @@ export function playerCard(
     loadout.append(span("player-card-dead", "DEAD"));
   }
 
-  main.append(top, kda, loadout, ultMeter(player.ult, asset?.ult ?? null));
-  card.append(agent, main);
+  if (dead) {
+    const topRow = div(
+      "player-card-dead-top",
+      span("player-card-name", displayName(player.name)),
+      skullIcon("player-card-skull"),
+    );
+    const bottomRow = div(
+      "player-card-dead-bottom",
+      ultRing(player.ult, asset?.ult ?? null, 38),
+      span("player-card-kda", formatKdaCompact(player.kda)),
+      span(
+        "player-card-dead-credits",
+        img(COIN, "credit-icon", ""),
+        formatMoney(player.money),
+      ),
+    );
+    card.append(agent, topRow, bottomRow);
+  } else {
+    main.append(top, kda, loadout, ultMeter(player.ult, asset?.ult ?? null));
+    card.append(agent, main);
+  }
 
   const slot = div("player-card-slot");
   slot.append(card);

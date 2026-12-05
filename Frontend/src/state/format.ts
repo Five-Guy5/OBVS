@@ -15,6 +15,10 @@ export function formatKda(kda: PlayerKda | null): string {
   return kda === null ? "— / — / —" : `${kda.kills} / ${kda.deaths} / ${kda.assists}`;
 }
 
+export function formatKdaCompact(kda: PlayerKda | null): string {
+  return kda === null ? "—/—/—" : `${kda.kills}/${kda.deaths}/${kda.assists}`;
+}
+
 export function formatMoney(money: number | null): string {
   return money === null || !Number.isFinite(money) ? "—" : String(Math.trunc(money));
 }
