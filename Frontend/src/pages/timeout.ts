@@ -23,12 +23,19 @@ export function buildTimeout(snapshot: BroadcastSnapshot, store: SnapshotStore, 
   const tech = pause?.kind === "tech";
   const noPause = pause === null;
   const label = tech ? "TECH PAUSE" : "TIMEOUT";
+  const timeoutSide = pause?.kind === "timeout"
+    ? ordered.left.teamId === pause.teamId
+      ? "left"
+      : ordered.right.teamId === pause.teamId
+        ? "right"
+        : null
+    : null;
 
   const band = div("timeout-band");
   const left = div("timeout-team timeout-team-left");
   const right = div("timeout-team timeout-team-right");
-  left.append(teamBlock(ordered.left, "left", snapshot));
-  right.append(teamBlock(ordered.right, "right", snapshot));
+  left.append(teamBlock(ordered.left, snapshot));
+  right.append(teamBlock(ordered.right, snapshot));
 
   const leftRows = div("timeout-rows timeout-rows-left");
   const rightRows = div("timeout-rows timeout-rows-right");
@@ -40,10 +47,7 @@ export function buildTimeout(snapshot: BroadcastSnapshot, store: SnapshotStore, 
   }
 
   const center = div("timeout-center");
-  center.append(
-    span("timeout-kicker", tech ? "MATCH PAUSED" : "TACTICAL PAUSE"),
-    span("timeout-label", label),
-  );
+  center.append(span("timeout-label", label));
   if (!tech) {
     const timer = span(
       "timeout-timer",
@@ -53,9 +57,11 @@ export function buildTimeout(snapshot: BroadcastSnapshot, store: SnapshotStore, 
       timer.dataset.timer = "timeout";
     }
     center.append(timer);
-  }
-  if (tech) {
-    center.append(span("timeout-copy", "Play will resume when the Observer clears the pause."));
+    if (timeoutSide !== null) {
+      const arrow = span(`timeout-arrow ${timeoutSide}`, "");
+      arrow.setAttribute("aria-hidden", "true");
+      center.append(arrow);
+    }
   }
 
   band.append(left, leftRows, center, rightRows, right);
@@ -63,20 +69,20 @@ export function buildTimeout(snapshot: BroadcastSnapshot, store: SnapshotStore, 
   return page;
 }
 
-function teamBlock(
-  team: TeamSnapshot,
-  side: "left" | "right",
-  snapshot: BroadcastSnapshot,
-): HTMLElement {
+function teamBlock(team: TeamSnapshot, snapshot: BroadcastSnapshot): HTMLElement {
   const used = snapshot.match?.timeoutsUsed[team.teamId] ?? 0;
   const allowed = snapshot.production.timeout.countsPerTeam;
+  const remaining = Math.max(0, allowed - used);
+  const dots = div("timeout-team-dots");
+  for (let index = 0; index < allowed; index += 1) {
+    dots.append(span(index < remaining ? "timeout-dot filled" : "timeout-dot"));
+  }
+
   return div(
-    `timeout-team-block timeout-team-block-${side}`,
+    "timeout-team-block",
     teamMark(team, "timeout-team-mark"),
-    span("timeout-team-name", team.name || team.tricode || "—"),
     span("timeout-team-rounds", String(team.roundsWon)),
-    span("timeout-team-rounds-label", "ROUNDS"),
-    span("timeout-team-timeouts", `${used} / ${allowed} TIMEOUTS`),
+    dots,
   );
 }
 
@@ -87,16 +93,12 @@ function timeoutRow(
 ): HTMLElement {
   const asset = agentFor(player.agent);
   const row = div(`timeout-row ${side} side-${team.side}`);
-  row.style.backgroundImage = `url("/assets/ui/leaderboard/${team.side}.png")`;
   row.append(
     asset === null
       ? span("timeout-agent-empty", "?")
       : img(asset.icon, "timeout-agent", asset.name),
-    div(
-      "timeout-player",
-      span("timeout-name", displayName(player.name)),
-      span("timeout-kda", formatKda(player.kda)),
-    ),
+    span("timeout-name", displayName(player.name)),
+    span("timeout-kda", formatKda(player.kda)),
     ultRing(player.ult, asset?.ult ?? null, 44),
   );
   return row;
