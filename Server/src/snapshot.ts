@@ -36,10 +36,12 @@ export interface SnapshotInput {
   seriesResults: readonly SeriesResult[];
   /** Maps from earlier series; a live Match still on one of them is not shown. */
   closedSeriesKeys?: readonly string[];
+  /** Wins the Series started with, before any recorded map. */
+  seriesStartingWins?: [number, number];
   production: ProductionConfig;
   capabilities: CapabilityAdvertisement;
   /** Production display preference; all overlays render the same order. */
-  display: { flipSides: boolean };
+  display: { flipSides: boolean; customTimer?: boolean };
   /** Clock for pause remaining time; defaults to the current time. */
   nowMs?: number;
 }
@@ -85,6 +87,7 @@ function buildMatch(
     map: state.map,
     gameMode: state.gameMode,
     scene: state.scene,
+    sceneStartedAt: state.sceneStartedAt,
     round: buildRound(state),
     spike: state.spike === null ? null : { ...state.spike },
     thresholds,
@@ -267,6 +270,7 @@ function buildSeries(input: SnapshotInput, format: SeriesFormat): SeriesState {
       ? null
       : { key: seriesKey(live.matchId, live.state), map: live.state.map },
     input.closedSeriesKeys,
+    input.seriesStartingWins ?? [0, 0],
   );
 }
 

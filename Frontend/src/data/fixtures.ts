@@ -77,7 +77,7 @@ function base(patch: Partial<BroadcastSnapshot> = {}): BroadcastSnapshot {
     series: { seriesId: "fixture-series", wins: [1, 1], maps: [], decided: false },
     production,
     capabilities,
-    display: { flipSides: false },
+    display: { flipSides: false, customTimer: false },
     ...patch,
   };
 }
@@ -129,6 +129,7 @@ export const agentSelectFixture: BroadcastSnapshot = base({
     map: null,
     gameMode: "Standard",
     scene: "agent_select",
+    sceneStartedAt: NOW,
     round: { number: 0, phase: "shopping", phaseEndsAt: null, roundStartsAt: null, buyStartsAt: null },
     spike: null,
     thresholds: { switchAfterRound: 12, overtimeFromRound: 25 },
@@ -190,3 +191,49 @@ export const techPauseFixture: BroadcastSnapshot = base({
     pause: { kind: "tech", teamId: null, startedAt: T0 },
   },
 });
+
+export const secondTimeoutFixture: BroadcastSnapshot = base({
+  match: {
+    ...liveFixture.match!,
+    round: { ...liveFixture.match!.round, phase: "combat" },
+    timeoutsUsed: [2, 0],
+    pause: {
+      kind: "timeout",
+      teamId: 0,
+      durationMs: 60_000,
+      startedAt: T0,
+      endsAt: "2026-12-04T20:01:00.000Z",
+      remainingMs: 45_000,
+    },
+  },
+});
+
+export const customTimerFixture: BroadcastSnapshot = {
+  ...liveFixture,
+  display: { flipSides: liveFixture.display?.flipSides ?? false, customTimer: true },
+};
+
+export const bo1Fixture: BroadcastSnapshot = {
+  ...liveFixture,
+  production: { ...production, seriesFormat: "BO1" },
+  series: { ...liveFixture.series, wins: [1, 0] },
+};
+
+export const bo5Fixture: BroadcastSnapshot = {
+  ...liveFixture,
+  production: { ...production, seriesFormat: "BO5" },
+  series: { ...liveFixture.series, wins: [1, 2] },
+};
+
+export const finalFixture: BroadcastSnapshot = {
+  ...liveFixture,
+  series: { ...liveFixture.series, wins: [2, 1], decided: true },
+  match: {
+    ...liveFixture.match!,
+    round: { ...liveFixture.match!.round, number: 18, phase: "game_end" },
+    teams: [
+      { ...liveFixture.match!.teams[0], roundsWon: 13 },
+      { ...liveFixture.match!.teams[1], roundsWon: 5 },
+    ],
+  },
+};

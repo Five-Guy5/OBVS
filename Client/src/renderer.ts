@@ -15,6 +15,7 @@ type SettingsInput = Record<Field, string> & { hotkeys: HotkeyBindings };
 type FieldErrors = Partial<Record<Field | 'hotkeys', string>>;
 
 type TeamSide = 'attack' | 'defense';
+type SeriesFormat = 'BO1' | 'BO3' | 'BO5';
 interface TeamConfig {
   name: string;
   tricode: string;
@@ -23,6 +24,7 @@ interface TeamConfig {
 }
 interface ProductionConfig {
   teams: [TeamConfig, TeamConfig];
+  seriesFormat?: SeriesFormat;
   [key: string]: unknown;
 }
 interface TeamInput {
@@ -39,6 +41,11 @@ type TeamResult = {
   message?: string;
   production?: ProductionConfig;
 };
+type SeriesResult = {
+  ok: boolean;
+  message?: string;
+  series?: unknown;
+};
 
 interface Window {
   obvs: {
@@ -53,7 +60,12 @@ interface Window {
     clearAuthKey(): Promise<void>;
     clearAdminKey(): Promise<void>;
     loadTeams(target: TeamTarget): Promise<TeamResult>;
-    saveTeams(target: TeamTarget & { teams: [TeamInput, TeamInput] }): Promise<TeamResult>;
+    saveTeams(
+      target: TeamTarget & { teams: [TeamInput, TeamInput]; seriesFormat: SeriesFormat },
+    ): Promise<TeamResult>;
+    startSeries(
+      target: TeamTarget & { startingWins: [number, number] },
+    ): Promise<SeriesResult>;
     uploadTeamLogo(target: TeamTarget): Promise<
       { ok: true; url: string } | { ok: false; message: string; canceled?: boolean }
     >;
@@ -134,6 +146,14 @@ const teamFields = [
     upload: document.querySelector<HTMLButtonElement>('#team1-upload')!
   }
 ] as const;
+const seriesFormatField = document.querySelector<HTMLSelectElement>('#seriesFormat')!;
+const seriesWinsFields = [
+  document.querySelector<HTMLInputElement>('#start-wins-0')!,
+  document.querySelector<HTMLInputElement>('#start-wins-1')!
+] as const;
+const startSeriesButton = document.querySelector<HTMLButtonElement>('#start-series')!;
+const seriesStatus = document.querySelector<HTMLElement>('#series-status')!;
+const SERIES_FORMATS: SeriesFormat[] = ['BO1', 'BO3', 'BO5'];
 let hasAuthKey = false;
 let hasAdminKey = false;
 
@@ -164,6 +184,7 @@ function updateHint(): void {
   clearKeyButton.hidden = !hasAuthKey;
   clearAdminKeyButton.hidden = !hasAdminKey;
   if (!hasAdminKey) teamsStatus.textContent = 'Save an admin key to load team identity.';
+  updateSeriesLimits();
 }
 
 function updateLogoPreview(index: 0 | 1): void {
@@ -185,6 +206,56 @@ function renderTeams(production: ProductionConfig): void {
     field.logo.value = team.logoUrl ?? '';
     updateLogoPreview(index as 0 | 1);
   });
+
+  if (production.seriesFormat !== undefined && SERIES_FORMATS.includes(production.seriesFormat)) {
+    seriesFormatField.value = production.seriesFormat;
+  }
+  updateSeriesLimits();
+}
+
+function seriesFormat(): SeriesFormat {
+  return SERIES_FORMATS.includes(seriesFormatField.value as SeriesFormat)
+    ? seriesFormatField.value as SeriesFormat
+    : 'BO1';
+}
+
+function updateSeriesLimits(): void {
+  const max = seriesFormat() === 'BO5' ? 2 : seriesFormat() === 'BO3' ? 1 : 0;
+  seriesWinsFields.forEach((field) => {
+    field.max = String(max);
+    field.disabled = max === 0;
+    const value = Math.trunc(Number(field.value));
+    field.value = String(Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : 0);
+  });
+  startSeriesButton.disabled = !hasAdminKey || fields.groupCode.value.trim() === '';
+}
+
+async function startSeries(): Promise<void> {
+  seriesStatus.textContent = '';
+  startSeriesButton.disabled = true;
+  try {
+    // Save the format first so starting wins are validated against what the server has.
+    if (!(await saveTeamConfig())) return;
+    startSeriesButton.disabled = true;
+    const startingWins: [number, number] = [
+      Number(seriesWinsFields[0].value),
+      Number(seriesWinsFields[1].value)
+    ];
+    const result = await window.obvs.startSeries({
+      adminUrl: fields.adminUrl.value.trim(),
+      groupCode: fields.groupCode.value.trim(),
+      startingWins
+    });
+    if (!result.ok) {
+      seriesStatus.textContent = result.message ?? 'Could not start the Series.';
+      return;
+    }
+    seriesStatus.textContent = 'Series started with those map wins.';
+  } catch {
+    seriesStatus.textContent = 'Could not start the Series.';
+  } finally {
+    updateSeriesLimits();
+  }
 }
 
 async function loadTeamConfig(): Promise<void> {
@@ -209,7 +280,7 @@ async function loadTeamConfig(): Promise<void> {
   }
 }
 
-async function saveTeamConfig(): Promise<void> {
+async function saveTeamConfig(): Promise<boolean> {
   teamsStatus.textContent = '';
   saveTeamsButton.disabled = true;
   try {
@@ -221,16 +292,19 @@ async function saveTeamConfig(): Promise<void> {
     const result = await window.obvs.saveTeams({
       adminUrl: fields.adminUrl.value.trim(),
       groupCode: fields.groupCode.value.trim(),
-      teams: [team(0), team(1)]
+      teams: [team(0), team(1)],
+      seriesFormat: seriesFormat()
     });
     if (!result.ok || result.production === undefined) {
       teamsStatus.textContent = result.message ?? 'Could not save teams.';
-      return;
+      return false;
     }
     renderTeams(result.production);
-    teamsStatus.textContent = 'Teams saved.';
+    teamsStatus.textContent = 'Teams and series format saved.';
+    return true;
   } catch {
     teamsStatus.textContent = 'Could not save teams.';
+    return false;
   } finally {
     saveTeamsButton.disabled = false;
   }
@@ -392,6 +466,9 @@ clearAdminKeyButton.addEventListener('click', async () => {
 clearStuckButton.addEventListener('click', () => { void clearStuckMatch(); });
 loadTeamsButton.addEventListener('click', () => { void loadTeamConfig(); });
 saveTeamsButton.addEventListener('click', () => { void saveTeamConfig(); });
+seriesFormatField.addEventListener('change', updateSeriesLimits);
+startSeriesButton.addEventListener('click', () => { void startSeries(); });
+fields.groupCode.addEventListener('input', updateSeriesLimits);
 for (const index of [0, 1] as const) {
   teamFields[index].upload.addEventListener('click', () => { void chooseLogo(index); });
   teamFields[index].logo.addEventListener('input', () => updateLogoPreview(index));

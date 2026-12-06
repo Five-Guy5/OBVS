@@ -5,6 +5,7 @@ import { resolveRoute, type Route } from "./router.js";
 import { autoswitchView } from "./state/timing.js";
 import { connectionBadge, configPanel } from "./components/states.js";
 import { PageTransition } from "./components/page-transition.js";
+import { TopbarLayer } from "./components/topbar-layer.js";
 import { Page, type PageType } from "./pages/page.js";
 
 const TICK_MS = 250;
@@ -13,6 +14,8 @@ export class App {
   #store: SnapshotStore | null = null;
   #page: Page | null = null;
   #transition: PageTransition | null = null;
+  #topbar: TopbarLayer | null = null;
+  #topbarReady = false;
   #badge = connectionBadge("connecting");
   #tickTimer: number | null = null;
   #route: Route = "/autoswitch";
@@ -50,6 +53,8 @@ export class App {
   #startStore(store: SnapshotStore): void {
     this.#store = store;
     this.root.append(this.#badge);
+    this.#topbar = new TopbarLayer(store);
+    this.root.append(this.#topbar.el);
 
     if (this.#route === "/autoswitch") {
       this.#transition = new PageTransition(store);
@@ -92,11 +97,22 @@ export class App {
     if (this.#transition !== null) {
       const target = autoswitchView(snapshot, store.receivedAt, now, store.stale);
       this.#transition.show(target, snapshot, now);
+      this.#renderTopbar(snapshot, now, target);
       return;
     }
 
     this.#page?.update(snapshot, now);
     this.#page?.updateTimers(now);
+    this.#renderTopbar(snapshot, now, this.#page?.type ?? "idle");
+  }
+
+  #renderTopbar(snapshot: BroadcastSnapshot | null, now: number, type: PageType): void {
+    const topbar = this.#topbar;
+    if (topbar === null) return;
+
+    topbar.render(snapshot, now);
+    topbar.setVisible(snapshot?.match != null && hasTopbar(type), !this.#topbarReady);
+    this.#topbarReady = true;
   }
 
   #tick(): void {
@@ -111,12 +127,18 @@ export class App {
       const target = autoswitchView(snapshot, store.receivedAt, now, store.stale);
       if (this.#transition.currentType !== target) {
         this.#transition.show(target, snapshot, now);
+        this.#renderTopbar(snapshot, now, target);
       }
       this.#transition.updateTimers(now);
     } else {
       this.#page?.updateTimers(now);
     }
+    this.#topbar?.updateTimers(now);
   }
+}
+
+function hasTopbar(type: PageType): boolean {
+  return type === "live" || type === "leaderboard" || type === "agent-select";
 }
 
 function routeToPage(route: Route): PageType {

@@ -20,6 +20,20 @@ Match state is in memory.
 - Node.js 22 or newer
 - npm (bundled with Node)
 
+## Environment
+
+Copy `.env.example` to `.env` at the repository root and edit it. The Server and Client
+load that file automatically; shell environment variables still win. `.env` is ignored by
+git.
+
+```powershell
+Copy-Item .env.example .env
+```
+
+`OBVS_USE_CUSTOM_TIMER=1` draws the overlay timer in the score bar. By default the bar
+leaves a transparent window for Riot's built-in timer. `OBVS_GEP_CAPTURE=1` writes the
+accepted ingest stream, including raw GEP updates, to `gep-captures/`.
+
 ## Commands
 
 ```sh
@@ -96,6 +110,7 @@ allowed while a Match is held: the map's key is closed so a later event cannot r
 | `PATCH /groups/<code>/series/maps/<n>` | Correct the nth (1-based) map's winner (`0`, `1`, or `null`) |
 | `DELETE /groups/<code>/series/maps/<n>` | Remove the nth (1-based) recorded map result |
 | `POST /groups/<code>/series/reset` | Start a new Series now |
+| `POST /groups/<code>/series/start` | Start a new Series with `startingWins` seeded for each team |
 | `DELETE /groups/<code>/series` | Forget the group's Series entirely; refused while a Match is held |
 | `POST /groups/<code>/end-map` | End the live Match when GEP cannot (custom games); refused if none is live |
 | `DELETE /groups/<code>/match` | Clear a stuck live Match without restarting the Server |
@@ -105,10 +120,11 @@ allowed while a Match is held: the map's key is closed so a later event cannot r
 | `GET /logs` | Recent structured logs; optional `level`, `groupCode`, and `limit` filters |
 | `GET /groups/<code>/client-logs` | Download the latest Client log uploaded over that group's ingest socket |
 
-The Client settings window includes a **Team identity** section for each group. It loads the
-current config through the admin API, saves team names, tricodes, and logos, and uploads a local
-image with a file picker. Set `OBVS_ADMIN_KEY` on the Server, save the same key in the Client, and
-keep the default config URL (`http://127.0.0.1:3002`) for a local OBS setup. Uploaded logos are
+The Client settings window includes a **Team identity** and **Series** section for each group.
+It loads the current config through the admin API, saves team names, tricodes, logos, and the
+BO1/BO3/BO5 format, and can start a Series with existing map wins for each team. Set
+`OBVS_ADMIN_KEY` on the Server, save the same key in the Client, and keep the default config URL
+(`http://127.0.0.1:3002`) for a local OBS setup. Uploaded logos are
 served by the admin HTTP server at an immutable `/assets/...` URL; the overlay only stores that
 URL in the config, so snapshots stay small. Team 1 is fixed to the attack side and Team 2 to
 defense, matching GEP `team 0`/`team 1`. If a Match Secret is rejected because an old Client
@@ -116,11 +132,12 @@ instance still holds the group code, the Client retries a stale stored secret an
 to clear the Match once using the saved admin key. **Clear stuck match** in the same section is
 the manual fallback; do not restart the Server.
 
-Custom games do not emit `match_end`. The Client ends the map automatically on
-`round_phase=game_end`; if that is missed, use the **End map** hotkey (default
-`Control+Shift+5`) or `POST /groups/<code>/end-map`. GEP has no pause or tactical-timeout signal,
-so the overlay can only freeze its clock when the operator presses the tech-pause or timeout
-hotkey.
+Custom games do not emit `match_end`. The Client waits two seconds after
+`round_phase=game_end` for GEP's final `match_score`, then sends `match.end`; if the final screen
+does not end the map, use the **End map** hotkey (default `Control+Shift+5`) or
+`POST /groups/<code>/end-map`. GEP has no pause or tactical-timeout signal, so the overlay can
+only freeze its clock when the operator presses the tech-pause or timeout hotkey. Pressing a
+team's timeout hotkey again while that timeout is running ends it early.
 
 The Server keeps the newest 1000 structured log lines in memory; connection events, errors, and
 event counts are recorded there, and auth keys and Match Secrets are redacted before storage.

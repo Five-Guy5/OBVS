@@ -43,6 +43,8 @@ export interface BroadcasterOptions {
   production?: ProductionConfig;
   minPushIntervalMs?: number;
   observability?: Observability;
+  /** True renders the overlay timer; false leaves Riot's timer visible. */
+  customTimer?: boolean;
 }
 
 interface GroupState {
@@ -66,6 +68,7 @@ export class Broadcaster {
   readonly #store: GroupStore;
   readonly #capabilities: CapabilityAdvertisement;
   readonly #minPushIntervalMs: number;
+  readonly #customTimer: boolean;
   readonly #groups = new Map<string, GroupState>();
   readonly #channels = new Map<string, Channel>();
   readonly #stopListening: Array<() => void>;
@@ -76,6 +79,7 @@ export class Broadcaster {
     this.#store = options.store ?? new GroupStore(null, options.production ?? DEFAULT_PRODUCTION);
     this.#capabilities = options.capabilities;
     this.#minPushIntervalMs = options.minPushIntervalMs ?? DEFAULT_MIN_PUSH_INTERVAL_MS;
+    this.#customTimer = options.customTimer ?? false;
     this.observability = options.observability ?? new Observability();
     this.#stopListening = [
       registry.onChange((groupCode) => this.#changed(groupCode)),
@@ -154,9 +158,10 @@ export class Broadcaster {
       seriesId: seriesIdOf(groupCode, series),
       seriesResults: series?.maps ?? [],
       closedSeriesKeys: series?.closedKeys ?? [],
+      seriesStartingWins: series?.startingWins ?? [0, 0],
       production: this.#store.production(groupCode),
       capabilities: this.#capabilities,
-      display: { flipSides: group.flipSides },
+      display: { flipSides: group.flipSides, customTimer: this.#customTimer },
       nowMs,
     });
     const serialized = JSON.stringify(content);
@@ -382,6 +387,7 @@ export function createBroadcaster(
   return new Broadcaster(registry, {
     store,
     capabilities: config.capabilities,
+    customTimer: config.useCustomTimer ?? false,
     ...(observability === undefined ? {} : { observability }),
   });
 }

@@ -60,6 +60,22 @@ describe("series decision", () => {
     assert.deepEqual(seriesState("s", record.maps, "BO3", null).wins, [1, 1]);
     assert.equal(isDecided(record.maps, "BO3"), true);
   });
+
+  it("adds seeded starting wins to recorded maps and decides from them", () => {
+    const seeded = newSeries(null, NOW, [1, 0]);
+    assert.deepEqual(seeded.startingWins, [1, 0]);
+    assert.equal(isDecided(seeded.maps, "BO3", seeded.startingWins), false);
+
+    const record = trackLiveMap(seeded, ended("g0", 0), "BO3", NOW)!;
+    assert.deepEqual(
+      seriesState("s", record.maps, "BO3", null, [], record.startingWins).wins,
+      [2, 0],
+    );
+    assert.equal(isDecided(record.maps, "BO3", record.startingWins), true);
+
+    const next = newSeries(record, NOW);
+    assert.deepEqual(next.startingWins, [0, 0]);
+  });
 });
 
 describe("tracking the live map", () => {
@@ -72,6 +88,7 @@ describe("tracking the live map", () => {
       number: 1,
       startedAt: NOW,
       maps: [{ key: "g0", map: "map-g0", winningTeamId: 1, endedAt: NOW }],
+      startingWins: [0, 0],
       closedKeys: [],
     });
   });

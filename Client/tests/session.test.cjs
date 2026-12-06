@@ -161,16 +161,34 @@ test('relays native-style payloads that carry data instead of value', () => {
   });
 });
 
-test('stops at game_end and discards the match secret', () => {
+test('waits for the final score, then ends at game_end and discards the match secret', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { session, sockets, changes } = createSession();
   const socket = goLive(session, sockets);
   const before = socket.sent.length;
 
   session.handleInfo({ feature: 'match_info', key: 'round_phase', value: 'game_end' });
+  assert.equal(session.status.state, 'live');
+
+  // GEP's last score update lands just after game_end; it must precede match.end.
+  session.handleInfo({
+    feature: 'match_info',
+    key: 'match_score',
+    value: { team_0: 13, team_1: 5 },
+  });
+  t.mock.timers.tick(1_999);
+  assert.equal(session.status.state, 'live');
+  t.mock.timers.tick(1);
 
   assert.equal(session.status.state, 'idle');
   assert.deepEqual(changes.map((status) => status.state).slice(-2), ['stopping', 'idle']);
-  assert.ok(socket.sent.slice(before).some((event) => event.type === 'match.end'));
+
+  const events = socket.sent.slice(before);
+  const scoreAt = events.findIndex((event) => event.type === 'score');
+  const endAt = events.findIndex((event) => event.type === 'match.end');
+  assert.ok(scoreAt >= 0);
+  assert.ok(endAt > scoreAt);
+  assert.deepEqual(events[endAt].payload, { winningTeamId: null });
 
   session.connect();
   const next = sockets.at(-1);
@@ -353,9 +371,9 @@ test('does not reuse a previous round after a new match', () => {
   goLive(session, sockets);
   session.handleInfo({ feature: 'match_info', key: 'round_number', value: '5' });
   session.handleInfo({ feature: 'match_info', key: 'round_phase', value: 'game_end' });
+  session.handleInfo({ feature: 'game_info', key: 'scene', value: 'MainMenu' });
   assert.equal(session.status.state, 'idle');
 
-  session.handleInfo({ feature: 'game_info', key: 'scene', value: 'MainMenu' });
   session.handleInfo({ feature: 'game_info', key: 'scene', value: 'CharacterSelectPersistentLevel' });
   const next = sockets.at(-1);
   next.open();
@@ -513,6 +531,7 @@ test('discards the secret and outbox when the match ends', () => {
   goLive(session, sockets);
 
   session.handleInfo({ feature: 'match_info', key: 'round_phase', value: 'game_end' });
+  session.handleInfo({ feature: 'game_info', key: 'scene', value: 'MainMenu' });
 
   assert.equal(session.status.state, 'idle');
   assert.ok(outbox.cleared > 0);

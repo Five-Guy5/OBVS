@@ -74,20 +74,16 @@ function teamBlock(
   const used = snapshot.match?.timeoutsUsed[team.teamId] ?? 0;
   const allowed = snapshot.production.timeout.countsPerTeam;
   const remaining = Math.max(0, allowed - used);
+  const visible = Math.min(allowed, remaining + (active ? 1 : 0));
   const dots = div("timeout-team-dots");
-  const filled: number[] = [];
 
   if (showDots) {
-    for (let index = 0; index < allowed; index += 1) {
-      const dot = span(index < remaining ? "timeout-dot filled" : "timeout-dot");
-      dots.append(dot);
-      if (index < remaining) {
-        filled.push(index);
-      }
+    for (let index = 0; index < visible; index += 1) {
+      dots.append(span("timeout-dot filled"));
     }
 
-    if (active && filled.length > 0) {
-      const index = side === "left" ? filled[filled.length - 1]! : filled[0]!;
+    if (active && visible > 0) {
+      const index = side === "left" ? visible - 1 : 0;
       dots.children[index]?.classList.add("active");
     }
   }

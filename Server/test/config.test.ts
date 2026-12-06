@@ -29,6 +29,7 @@ describe("server config", () => {
     assert.equal(config.gepCapture, false);
     assert.equal(config.gepCaptureDir, null);
     assert.equal(config.gepCaptureMaxBytes, 512 * 1024 * 1024);
+    assert.equal(config.useCustomTimer, false);
   });
 
   it("reads config API and storage settings from the environment", () => {
@@ -70,6 +71,12 @@ describe("server config", () => {
     assert.equal(config.gepCapture, true);
     assert.equal(config.gepCaptureDir, "C:\\captures");
     assert.equal(config.gepCaptureMaxBytes, 64 * 1024 * 1024);
+  });
+
+  it("reads the custom timer switch", () => {
+    assert.equal(loadConfig({ OBVS_USE_CUSTOM_TIMER: "1" }).useCustomTimer, true);
+    assert.equal(loadConfig({ OBVS_USE_CUSTOM_TIMER: "true" }).useCustomTimer, true);
+    assert.equal(loadConfig({ OBVS_USE_CUSTOM_TIMER: "0" }).useCustomTimer, false);
   });
 
   it("rejects an invalid GEP capture size", () => {

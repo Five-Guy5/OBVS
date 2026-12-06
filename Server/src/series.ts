@@ -13,6 +13,8 @@ export interface SeriesRecord {
   number: number;
   startedAt: string;
   maps: SeriesMapResult[];
+  /** Map wins already awarded before the first recorded map, indexed by TeamId. */
+  startingWins?: [number, number];
   /** Maps from earlier series, so a Match still held after a reset is never counted again. */
   closedKeys: string[];
 }
@@ -50,7 +52,15 @@ export function seriesIdOf(groupCode: string, record: SeriesRecord | null): stri
   return number === 1 ? `series-${groupCode}` : `series-${groupCode}-${number}`;
 }
 
-export function newSeries(previous: SeriesRecord | null, now: string): SeriesRecord {
+export function winsNeeded(format: SeriesFormat): number {
+  return WINS_NEEDED[format];
+}
+
+export function newSeries(
+  previous: SeriesRecord | null,
+  now: string,
+  startingWins: [number, number] = [0, 0],
+): SeriesRecord {
   // Correction markers belong to the series they were made in; a rollover keeps
   // the plain map keys, which already stop a held Match re-recording old maps.
   const closedKeys = previous === null
@@ -60,7 +70,13 @@ export function newSeries(previous: SeriesRecord | null, now: string): SeriesRec
         ...previous.maps.map((map) => map.key),
       ].slice(-MAX_CLOSED_KEYS);
 
-  return { number: (previous?.number ?? 0) + 1, startedAt: now, maps: [], closedKeys };
+  return {
+    number: (previous?.number ?? 0) + 1,
+    startedAt: now,
+    maps: [],
+    startingWins: [startingWins[0], startingWins[1]],
+    closedKeys,
+  };
 }
 
 export function seriesWins(maps: readonly SeriesResult[]): [number, number] {
@@ -73,6 +89,15 @@ export function seriesWins(maps: readonly SeriesResult[]): [number, number] {
   }
 
   return wins;
+}
+
+/** Map wins plus the wins the Series started with. */
+export function totalWins(
+  startingWins: readonly [number, number],
+  maps: readonly SeriesResult[],
+): [number, number] {
+  const wins = seriesWins(maps);
+  return [startingWins[0] + wins[0], startingWins[1] + wins[1]];
 }
 
 /**
@@ -125,9 +150,14 @@ export function removeMapResult(record: SeriesRecord, index: number): SeriesReco
  * Decided once a team has the wins the format needs, or once every map has been
  * played; a series that ends level after draws is decided with no winner.
  */
-export function isDecided(maps: readonly SeriesResult[], format: SeriesFormat): boolean {
+export function isDecided(
+  maps: readonly SeriesResult[],
+  format: SeriesFormat,
+  startingWins: readonly [number, number] = [0, 0],
+): boolean {
   return (
-    Math.max(...seriesWins(maps)) >= WINS_NEEDED[format] || maps.length >= MAPS_IN_FORMAT[format]
+    Math.max(...totalWins(startingWins, maps)) >= WINS_NEEDED[format] ||
+    maps.length >= MAPS_IN_FORMAT[format]
   );
 }
 
@@ -185,7 +215,7 @@ export function trackLiveMap(
   const recorded = next.maps.find((map) => map.key === live.key);
 
   // A new game after a decided series opens the next series.
-  if (recorded === undefined && isDecided(next.maps, format)) {
+  if (recorded === undefined && isDecided(next.maps, format, next.startingWins ?? [0, 0])) {
     next = newSeries(next, now);
   }
 
@@ -217,6 +247,7 @@ export function seriesState(
   format: SeriesFormat,
   live: { key: string; map: string | null } | null,
   closedKeys: readonly string[] = [],
+  startingWins: readonly [number, number] = [0, 0],
 ): SeriesState {
   const maps = results.map(({ map, winningTeamId }) => ({ map, winningTeamId }));
   const liveKey = live?.key;
@@ -228,8 +259,8 @@ export function seriesState(
 
   return {
     seriesId,
-    wins: seriesWins(results),
+    wins: totalWins(startingWins, results),
     maps,
-    decided: isDecided(results, format),
+    decided: isDecided(results, format, startingWins),
   };
 }

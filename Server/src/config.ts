@@ -35,6 +35,8 @@ export interface ServerConfig {
   gepCaptureDir?: string | null;
   /** Stop a capture file once it reaches this many bytes. */
   gepCaptureMaxBytes?: number;
+  /** Draw the overlay timer instead of leaving Riot's built-in timer visible. */
+  useCustomTimer?: boolean;
 }
 
 /** GEP is the base source; CV stays off until the CV pipeline lands (ADR-0008). */
@@ -145,6 +147,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     throw new Error("OBVS_GEP_CAPTURE_MAX_MB must be a positive integer.");
   }
   const gepCaptureDir = env.OBVS_GEP_CAPTURE_DIR?.trim() || null;
+  const useCustomTimer = /^(1|true|yes)$/i.test(env.OBVS_USE_CUSTOM_TIMER?.trim() ?? "");
 
   return {
     host: env.OBVS_HOST?.trim() || "127.0.0.1",
@@ -164,6 +167,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     gepCapture,
     gepCaptureDir,
     gepCaptureMaxBytes: gepCaptureMaxMb * 1024 * 1024,
+    useCustomTimer,
   };
 }
 

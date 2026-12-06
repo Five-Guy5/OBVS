@@ -22,6 +22,9 @@ const RECONNECT_INITIAL_MS = 1_000;
 const RECONNECT_MAX_MS = 10_000;
 const MAX_OUTBOX_EVENTS = 10_000;
 const MAX_OUTBOX_AGE_MS = 10 * 60_000;
+// GEP sends the final match_score just after game_end; keep the socket open so
+// the last round win reaches the Server before match.end records the map.
+const GAME_END_GRACE_MS = 2_000;
 // The logon response has no machine-readable rejection code; the Server's
 // wording is the only signal that the Match cannot be resumed.
 const MATCH_SECRET_REJECTION = 'Match Secret rejected or missing.';
@@ -101,6 +104,7 @@ export class Session {
   #outboxIds = new Set<string>();
   #sentIds = new Set<string>();
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  #endTimer: ReturnType<typeof setTimeout> | null = null;
   #reconnectAttempt = 0;
   #suppressAuto = false;
   #auto = false;
@@ -464,11 +468,25 @@ export class Session {
       }
       if (ending && !this.#ended) {
         this.#ended = true;
-        this.#relay(makeEvent('match.end', { winningTeamId: null }, capturedAt));
+        this.#endTimer = setTimeout(() => {
+          this.#endTimer = null;
+          this.#finishMatch();
+        }, GAME_END_GRACE_MS);
       }
     }
+  }
 
-    if (ending) this.#stop();
+  /** Send match.end after the grace period and close the session. */
+  #finishMatch(): void {
+    if (!this.#isActive()) return;
+    this.#relay(makeEvent('match.end', { winningTeamId: null }, new Date().toISOString()));
+    this.#stop();
+  }
+
+  #clearEndTimer(): void {
+    if (this.#endTimer === null) return;
+    clearTimeout(this.#endTimer);
+    this.#endTimer = null;
   }
 
   #relayGepEvent(event: GepEvent, capturedAt: string): void {
@@ -490,6 +508,11 @@ export class Session {
     this.#lastScene = scene;
 
     if (scene === 'main_menu' || scene === 'practice_range') {
+      // A menu transition before the grace timer expires still needs match.end.
+      if (this.#endTimer !== null) {
+        this.#finishMatch();
+        return;
+      }
       this.#gep.reset();
       this.#suppressAuto = false;
       this.#autoPending = false;
@@ -609,6 +632,7 @@ export class Session {
     });
     this.#log('info', 'session.stopped');
     this.#ended = true;
+    this.#clearEndTimer();
     this.#discardSession();
     this.#suppressAuto = false;
     this.#auto = false;
@@ -680,6 +704,7 @@ export class Session {
 
   #discardSession(resetGep = true): void {
     this.#clearReconnectTimer();
+    this.#clearEndTimer();
     this.#reconnectAttempt = 0;
     this.#matchSecret = null;
     if (resetGep) this.#gep.reset();

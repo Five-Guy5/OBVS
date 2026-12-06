@@ -33,10 +33,10 @@ export interface PlayerState {
   ult: PlayerUlt | null;
   spikeCarrier: boolean | null;
   locked: boolean | null;
-  /** Money spent during the current buy, derived from scoreboard money decreases. */
+  /** Net money spent during the current buy; sells reduce it. */
   roundSpend: number | null;
-  /** Last scoreboard money, used to derive roundSpend. */
-  lastMoney: number | null;
+  /** Money at the first scoreboard update of the current buy, used as the net baseline. */
+  buyStartMoney: number | null;
   availability: FieldAvailabilityMap<PlayerField>;
 }
 
@@ -247,10 +247,16 @@ export function applyEvent(
           availability[field] = { source: "gep", updatedAt: at };
         }
 
-        const spent =
-          current.lastMoney !== null && entry.money < current.lastMoney
-            ? (current.roundSpend ?? 0) + (current.lastMoney - entry.money)
-            : current.roundSpend ?? 0;
+        // Net spend is measured from the first buy-phase balance, so a sell
+        // refunds the purchase and a buy-sell-rebuy sequence is not double counted.
+        // The value freezes at combat; later kill rewards must not change it.
+        const shopping = state.round.phase === "shopping";
+        const buyStartMoney = shopping
+          ? current.buyStartMoney ?? entry.money
+          : current.buyStartMoney;
+        const spent = shopping && buyStartMoney !== null
+          ? Math.max(0, buyStartMoney - entry.money)
+          : current.roundSpend ?? 0;
 
         players[entry.puuid] = {
           ...current,
@@ -266,7 +272,7 @@ export function applyEvent(
           },
           money: entry.money,
           roundSpend: spent,
-          lastMoney: entry.money,
+          buyStartMoney,
           kda: { kills: entry.kills, deaths: entry.deaths, assists: entry.assists },
           ult: { points: entry.ult.points, max: entry.ult.max },
           spikeCarrier: entry.spikeCarrier,
@@ -335,6 +341,16 @@ export function applyEvent(
         case "timeout_left":
         case "timeout_right": {
           const teamId: TeamId = event.payload.action === "timeout_left" ? 0 : 1;
+
+          // Pressing the same team's key while its timeout runs ends it early.
+          // The timeout stays consumed; only the unused clock is given back.
+          if (state.pause?.kind === "timeout" && state.pause.teamId === teamId) {
+            const remaining = Math.max(0, Date.parse(state.pause.endsAt) - atMs);
+            return {
+              ...shiftPhaseTimes(state, -remaining, atMs),
+              pause: null,
+            };
+          }
 
           // One pause at a time, and only as many timeouts as the group's config allows.
           if (state.pause !== null || state.timeoutsUsed[teamId] >= timeout.countsPerTeam) {
@@ -465,7 +481,7 @@ function emptyPlayer(puuid: string, teamId: TeamId): PlayerState {
     spikeCarrier: null,
     locked: null,
     roundSpend: null,
-    lastMoney: null,
+    buyStartMoney: null,
     availability: {},
   };
 }
@@ -527,7 +543,13 @@ function resetPlayersForRound(players: Record<string, PlayerState>): Record<stri
   for (const [puuid, player] of Object.entries(players)) {
     const availability = { ...player.availability };
     delete availability.alive;
-    reset[puuid] = { ...player, alive: null, roundSpend: 0, availability };
+    reset[puuid] = {
+      ...player,
+      alive: null,
+      roundSpend: 0,
+      buyStartMoney: null,
+      availability,
+    };
   }
 
   return reset;

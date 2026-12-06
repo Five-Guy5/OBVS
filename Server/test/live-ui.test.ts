@@ -142,13 +142,20 @@ describe("live UI state", () => {
 
     state = applyEvent(state, event("scoreboard", at(3), scoreboard([player("p1", 0, 6100), player("p2", 1, 8000)], 0)));
     assert.equal(state.players.p1?.roundSpend, 1900);
+    // Selling the purchase refunds the spend instead of adding a second purchase.
     state = applyEvent(state, event("scoreboard", at(4), scoreboard([player("p1", 0, 8000), player("p2", 1, 8000)], 0)));
-    assert.equal(state.players.p1?.roundSpend, 1900);
+    assert.equal(state.players.p1?.roundSpend, 0);
+
+    // Rebuying after the refund counts only the item that stayed bought.
+    state = applyEvent(state, event("scoreboard", at(4.5), scoreboard([player("p1", 0, 5000), player("p2", 1, 8000)], 0)));
+    assert.equal(state.players.p1?.roundSpend, 3000);
 
     state = applyEvent(state, event("round", at(5), { number: 2, phase: "shopping" }));
     assert.equal(state.players.p1?.roundSpend, 0);
     assert.equal(state.players.p2?.roundSpend, 0);
 
+    // The first shopping scoreboard of the new buy is the balance after rewards.
+    state = applyEvent(state, event("scoreboard", at(5.5), scoreboard([player("p1", 0, 8000), player("p2", 1, 8000)], 0)));
     state = applyEvent(state, event("scoreboard", at(6), scoreboard([player("p1", 0, 7000), player("p2", 1, 7000)], 0)));
     assert.equal(state.players.p1?.roundSpend, 1000);
     assert.equal(state.players.p2?.roundSpend, 1000);

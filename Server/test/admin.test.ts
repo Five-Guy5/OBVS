@@ -71,6 +71,7 @@ interface ConfigBody {
 interface SeriesBody {
   seriesId: string;
   number: number;
+  startingWins: [number, number];
   wins: [number, number];
   decided: boolean;
   maps: Array<{ map: string; winningTeamId: number | null; endedAt: string }>;
@@ -278,6 +279,7 @@ describe("config API", () => {
       seriesId: "series-group_series",
       number: 1,
       startedAt: null,
+      startingWins: [0, 0],
       wins: [0, 0],
       decided: false,
       maps: [],
@@ -295,6 +297,26 @@ describe("config API", () => {
     assert.equal((await call("DELETE", "/groups/group_series/series")).status, 204);
     assert.equal((await call("DELETE", "/groups/group_series/series")).status, 404);
     assert.equal(store.series("group_series"), null);
+  });
+
+  it("starts a series with seeded wins and validates them", async () => {
+    await call("PUT", "/groups/group_seed/config", { ...production, seriesFormat: "BO3" });
+
+    const response = await call("POST", "/groups/group_seed/series/start", {
+      startingWins: [1, 0],
+    });
+    const body = await bodyOf<SeriesBody>(response);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.startingWins, [1, 0]);
+    assert.deepEqual(body.wins, [1, 0]);
+    assert.equal(body.decided, false);
+    assert.deepEqual(store.series("group_seed")?.startingWins, [1, 0]);
+
+    const decidedSeed = await call("POST", "/groups/group_seed/series/start", {
+      startingWins: [2, 0],
+    });
+    assert.equal(decidedSeed.status, 422);
   });
 
   it("corrects a recorded map winner or draw", async () => {

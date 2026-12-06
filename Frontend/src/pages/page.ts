@@ -3,7 +3,7 @@ import type { BroadcastSnapshot } from "@obvs/protocol";
 import type { SnapshotStore } from "../data/store.js";
 import { div, span } from "../ui/dom.js";
 import { formatTimer } from "../state/format.js";
-import { timeoutTimer, topbarTimer, type RouteView } from "../state/timing.js";
+import { timeoutTimer, type RouteView } from "../state/timing.js";
 import { waitingPanel } from "../components/states.js";
 import { buildLive } from "./live.js";
 import { buildLeaderboard } from "./leaderboard.js";
@@ -34,9 +34,7 @@ export class Page {
     const snapshot = this.#snapshot;
     for (const node of this.el.querySelectorAll<HTMLElement>("[data-timer]")) {
       const kind = node.dataset.timer;
-      if (kind === "topbar") {
-        node.textContent = formatTimer(topbarTimer(snapshot, this.store.receivedAt, now, this.store.stale));
-      } else if (kind === "timeout") {
+      if (kind === "timeout") {
         node.textContent = formatTimer(timeoutTimer(snapshot, this.store.receivedAt, now, this.store.stale));
       }
     }

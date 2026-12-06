@@ -129,10 +129,10 @@ test.describe("agent select layout", () => {
     expect(metrics.timerFont).toBe("46px");
   });
 
-  test("agent-select countdown starts at one minute and ticks down", async ({ page }) => {
+  test("agent-select countdown starts at 80 seconds and ticks down", async ({ page }) => {
     await openAgentSelect(page);
     const timer = page.locator(".topbar-timer");
-    await expect(timer).toHaveText(/^(1:00|0:5\d)$/);
+    await expect(timer).toHaveText(/^1:(20|19|18)$/);
 
     const before = await timer.textContent();
     await page.waitForTimeout(1200);

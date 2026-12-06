@@ -228,6 +228,7 @@ test('3b: the Match ending during an outage stops retrying and discards the secr
   h.advance(3_000);
 
   h.session.handleInfo({ feature: 'match_info', key: 'round_phase', value: 'game_end' });
+  h.advance(2_000);
   assert.equal(h.session.status.state, 'idle');
   const count = h.net.attempts.length;
   h.advance(60_000);

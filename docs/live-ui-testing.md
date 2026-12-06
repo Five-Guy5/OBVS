@@ -44,14 +44,18 @@ To watch the run, use `npm run test:ui:headed -w @obvs/frontend`.
 
 ## 2. Start the Server and Frontend
 
+Copy the root environment template once:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Set `OBVS_ADMIN_KEY` in `.env` (the Client needs the same value). Leave `OBVS_AUTH_KEY` unset for
+open local ingest.
+
 Terminal A:
 
 ```powershell
-$env:OBVS_HOST = '127.0.0.1'
-$env:OBVS_PORT = '3000'
-$env:OBVS_BROADCAST_PORT = '3001'
-$env:OBVS_AUTH_KEY = ''
-$env:OBVS_ADMIN_KEY = ''
 npm run dev -w @obvs/server
 ```
 
@@ -111,11 +115,11 @@ For a remote server, append `&server=ws://SERVER:3001`. Use `wss://` when the pa
 Check:
 
 1. Transparent background, no scrollbars, no browser chrome.
-2. `/live`: topbar and five cards on each side; dead cards use the full-size grayscale portrait cropped at the 56px line, with no `DEAD` text label; missing agent/weapon/armor/credits/KDA/ult render as designed placeholders, never `null`/`NaN` or broken images.
-3. `/leaderboard`: five economy rows per side; negative buy spend, credits, weapon, armor, KDA, and the segmented ult ring; missing player uses `PLAYER`, `—`, and `?`.
-4. `/timeout`: tactical timeout shows `TIMEOUT`, the countdown, the round total, and two timeout-remaining dots per team; the calling team's innermost remaining dot pulses. A tech pause shows only `TECH PAUSE` with no timeout dots. No active pause shows `TIMEOUT` and `--:--`.
-5. `/agent-select`: ten `177×410` cards in two five-card groups with a centre gap and a bottom screen gap; role badges use the supplied white circular class symbols, right-team labels align right, and card art is not mirrored between sides. Locked cards are full colour; unlocked/no-pick cards are grayscale/undecided. The topbar keeps `AGENT SELECT` with a `1:00` countdown and the raised map pips.
-6. `/autoswitch`: starts on agent select when `scene=agent_select`/round 0; switches to timeout on a pause; shows the leaderboard during the post-round/buy window; starts its 3s crossfade 13s before combat and is fully live 10s before combat. Use `?fixture=leaderboard`: the timer starts at 20s, the fade begins around 7s, and by about 10s the leaderboard is gone.
+2. `/live`: topbar sits flush at `y=0`, leaves a transparent `170×50` window for Riot's timer, keeps `ROUND X` above that window, and shows 1, 2, or 3 series pips per team for BO1/BO3/BO5. Five cards on each side; dead cards use the full-size grayscale portrait cropped at the 56px line, with no `DEAD` text label; missing agent/weapon/armor/credits/KDA/ult render as designed placeholders, never `null`/`NaN` or broken images. Set `OBVS_USE_CUSTOM_TIMER=1` to fill the window and draw the overlay timer instead.
+3. `/leaderboard`: five economy rows per side; net buy spend (sells refund), credits, weapon, armor, KDA, and the segmented ult ring; missing player uses `PLAYER`, `—`, and `?`. The leaderboard starts when `round_phase=shopping` begins, not at the round-win screen.
+4. `/timeout`: tactical timeout shows `TIMEOUT`, the countdown, the round total, and the calling team's remaining dots. On the first timeout both orbs show and the innermost pulses; on the second one orb pulses; the pulse is 2s. Pressing the same team's timeout hotkey again ends the timeout early. A tech pause shows only `TECH PAUSE` with no timeout dots. No active pause shows `TIMEOUT` and `--:--`.
+5. `/agent-select`: ten `177×410` cards in two five-card groups with a centre gap and a bottom screen gap; role badges use the supplied white circular class symbols, right-team labels align right, and card art is not mirrored between sides. Locked cards are full colour; unlocked/no-pick cards are grayscale/undecided. The topbar keeps `AGENT SELECT` with an `1:20` (80s) countdown anchored to the scene start; agent-lock updates must not restart it.
+6. `/autoswitch`: starts on agent select when `scene=agent_select`/round 0; switches to timeout on a pause; keeps `/live` through the post-round screen and switches to the leaderboard when the buy phase starts; starts its 3s crossfade 13s before combat and is fully live 10s before combat. The topbar stays opaque when both pages have it. Use `?fixture=leaderboard`: the timer starts at 20s, the fade begins around 7s, and by about 10s the leaderboard is gone.
 7. Press `f` in the OBS Interact window of one source. Every source subscribed to the same group flips left/right columns; colors, side labels, and the spike arrow stay tied to the actual side. Reload one source and confirm it inherits the flip from the next snapshot.
 8. Stop the Server. After the socket closes, the last frame stays visible and `SIGNAL LOST // RECONNECTING` appears. Start the Server again; the next snapshot clears the banner without reloading.
 9. Remove `groupCode` from the URL. The designed `GROUP CODE REQUIRED` panel appears instead of a blank page.
@@ -134,21 +138,24 @@ Use the existing ingest test path or the Client to publish a match for the group
       "buyStartsAt": "..."
     }
   },
-  "display": { "flipSides": false }
+  "display": { "flipSides": false, "customTimer": false }
 }
 ```
 
-The server computes phase times from `round`/`spike` events (30s buy, 45s first buy of a half, 99s combat, 45s after a plant, 7s post-round), shifts them for tactical timeouts and tech pauses, derives per-player buy spend from scoreboard money decreases, and accepts `display.flip` and `ping` control frames on the Broadcast socket.
+The server computes phase times from `round`/`spike` events (30s buy, 45s first buy of a half, 99s combat, 45s after a plant, 7s post-round), shifts them for tactical timeouts and tech pauses, derives net per-player buy spend from the first buy-phase balance (sells refund, combat freezes it), and accepts `display.flip` and `ping` control frames on the Broadcast socket.
 
 ### Team identity and custom-game end
 
 Set `OBVS_ADMIN_KEY` in the Server environment (and optionally `OBVS_ADMIN_PORT`). In the Client
 settings window, enter the same admin key and the config API URL, save, then use **Team identity**
 to load, edit, and save each team's name, tricode, and logo. The logo button uploads a local
-PNG/JPEG/WebP under 2 MB; the Server returns a public immutable URL that the overlay loads.
+PNG/JPEG/WebP under 2 MB; the Server returns a public immutable URL that the overlay loads. The
+**Series** section saves BO1/BO3/BO5 and can start a new Series with each team's existing map wins;
+the format controls whether the topbar shows 1, 2, or 3 pips per team.
 
-For a custom game, let GEP run through `round_phase=game_end`. If the final screen is reached
-without an automatic end, press the **End map** hotkey (default `Control+Shift+5`) or call
+For a custom game, let GEP run through `round_phase=game_end`. The Client waits two seconds for
+the final `match_score`, then records the map. If the final screen is reached without an automatic
+end, press the **End map** hotkey (default `Control+Shift+5`) or call
 `POST /groups/<code>/end-map` with the admin key. Confirm the Series records the map and the next
 map starts a fresh Match.
 
@@ -157,19 +164,27 @@ map starts a fresh Match.
 Run one complete BO3 with ten players and record the result:
 
 1. Agent select: all ten names appear, agents update from unlocked to locked, teammates and
-   opponents are on opposite sides. GEP roster entries do not carry a team ID, so the local
-   team starts on the default side until the first scoreboard/team update corrects it.
+   opponents are on opposite sides. The topbar countdown starts at `1:20` from the scene start
+   and must not restart when an agent locks. GEP roster entries do not carry a team ID, so the
+   local team starts on the default side until the first scoreboard/team update corrects it.
 2. In game: five cards per side; KDA, credits, armor, weapon, ultimate points, alive/dead, and
-   spike carrier update from GEP. Round wins and the topbar score match the game.
-3. After round 12: sides swap, but production Team 1/Team 2 and their scores do not change.
+   spike carrier update from GEP. Round wins and the topbar score match the game. The topbar
+   leaves Riot's timer visible by default; set `OBVS_USE_CUSTOM_TIMER=1` to draw the overlay one.
+3. After a round win, `/live` stays visible through the post-round screen; `/leaderboard` starts
+   only when the buy phase starts. Buy spend is net: buying, selling, and rebuying must not
+   accumulate the sold item. After round 12 sides swap, but Team 1/Team 2 and scores do not.
 4. Combat timer: compare the topbar with the in-game clock; it should match within a second
    (99-second GEP combat window). A manual tech pause or timeout should freeze the topbar;
-   GEP itself provides no pause signal, so the hotkey is required.
-5. End of map: `round_phase=game_end` should end the map automatically. If it does not, press
-   the End map hotkey or use `POST /groups/<code>/end-map`. Confirm the Series shows the map
-   winner and the next map starts with a fresh Match.
-6. After map 2 or 3, confirm the Series wins and `decided` state. If the automatic
-   `game_end` stop is missed, press End map while the final score is still visible.
+   GEP itself provides no pause signal, so the hotkey is required. The first timeout shows both
+   orbs with the innermost pulsing; the second shows one. Pressing the same team's hotkey again
+   ends the timeout early.
+5. End of map: `round_phase=game_end` waits two seconds for the final score (for example,
+   `13-5`), then records the map. If it does not, press the End map hotkey or use
+   `POST /groups/<code>/end-map`. Confirm the Series shows the map winner and the next map starts
+   with a fresh Match.
+6. After map 2 or 3, confirm the Series wins, `decided` state, and 1/2/3 topbar pips for
+   BO1/BO3/BO5. If the automatic `game_end` stop is missed, press End map while the final score
+   is still visible.
 7. Restart the Server mid-match. The Client should recover without restarting: it retries a
    stale secret, or use **Clear stuck match** if an old Client still holds the group code.
 

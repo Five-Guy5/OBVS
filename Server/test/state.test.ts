@@ -217,6 +217,33 @@ describe("applyEvent pause state", () => {
     assert.deepEqual(right.timeoutsUsed, [0, 1]);
   });
 
+  it("ends the same team's timeout on the next hotkey and keeps it consumed", () => {
+    const state = replay(
+      [
+        event("r1", "round", "2026-01-01T00:00:00Z", { number: 1, phase: "combat" }),
+        event("p1", "manual", "2026-01-01T00:00:10Z", { action: "timeout_left" }),
+        event("p2", "manual", "2026-01-01T00:00:20Z", { action: "timeout_left" }),
+      ],
+      timeout,
+    );
+
+    assert.equal(state.pause, null);
+    assert.deepEqual(state.timeoutsUsed, [1, 0]);
+    assert.equal(Date.parse(state.phaseEndsAt ?? ""), Date.parse("2026-01-01T00:01:49Z"));
+
+    const otherTeam = replay(
+      [
+        event("r1", "round", "2026-01-01T00:00:00Z", { number: 1, phase: "combat" }),
+        event("p1", "manual", "2026-01-01T00:00:10Z", { action: "timeout_left" }),
+        event("p2", "manual", "2026-01-01T00:00:20Z", { action: "timeout_right" }),
+      ],
+      timeout,
+    );
+    assert.equal(otherTeam.pause?.kind, "timeout");
+    assert.equal(otherTeam.pause?.teamId, 0);
+    assert.deepEqual(otherTeam.timeoutsUsed, [1, 0]);
+  });
+
   it("enforces countsPerTeam", () => {
     const state = replay(
       [

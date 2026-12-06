@@ -3,6 +3,7 @@ import type { BroadcastSnapshot } from "@obvs/protocol";
 export const FADE_MS = 3000;
 export const LEADERBOARD_LEAD_MS = 10_000;
 export const LEADERBOARD_SWITCH_MS = LEADERBOARD_LEAD_MS + FADE_MS;
+export const AGENT_SELECT_MS = 80_000;
 
 export type RouteView = "live" | "leaderboard" | "timeout" | "agent-select" | "idle";
 
@@ -37,13 +38,13 @@ export function isAgentSelect(snapshot: BroadcastSnapshot): boolean {
   return snapshot.match.scene === null && snapshot.match.round.number === 0;
 }
 
+/** The economy board belongs to the buy phase, after players respawn. */
 export function isBetweenRounds(snapshot: BroadcastSnapshot): boolean {
   if (snapshot.match === null) {
     return false;
   }
 
-  const phase = snapshot.match.round.phase;
-  return phase === "end" || phase === "shopping";
+  return snapshot.match.round.phase === "shopping";
 }
 
 export function isLeaderboardWindow(
@@ -114,7 +115,16 @@ export function topbarTimer(
   const round = snapshot.match.round;
   if (isAgentSelect(snapshot)) {
     const explicit = remainingMs(round.phaseEndsAt, snapshot, receivedAt, now, frozen);
-    return explicit ?? (frozen ? 60_000 : Math.max(0, 60_000 - (now - receivedAt)));
+    if (explicit !== null) return explicit;
+
+    // Anchor to the scene start so roster/agent updates cannot restart the clock.
+    const startedAt = Date.parse(snapshot.match.sceneStartedAt ?? "");
+    const generatedAt = Date.parse(snapshot.generatedAt);
+    const atSnapshot = Number.isFinite(startedAt) && Number.isFinite(generatedAt)
+      ? AGENT_SELECT_MS - (generatedAt - startedAt)
+      : AGENT_SELECT_MS;
+    const remaining = frozen ? atSnapshot : atSnapshot - (now - receivedAt);
+    return Math.max(0, remaining);
   }
 
   const target = round.phase === "combat" ? round.phaseEndsAt : round.roundStartsAt;
