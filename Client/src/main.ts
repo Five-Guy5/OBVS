@@ -4,6 +4,7 @@ import * as keytar from 'keytar';
 import { userInfo } from 'node:os';
 import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { loadRootEnv } from './env';
 import { createClientLog } from './log';
 import { createFileOutbox } from './outbox';
 import {
@@ -24,6 +25,8 @@ import {
   type PublicSettings,
   type SaveResult,
 } from './settings';
+
+loadRootEnv();
 
 const SERVICE = 'io.obvs.client';
 const ACCOUNT = 'server-auth-key';
@@ -73,6 +76,9 @@ interface TeamResult {
   message?: string;
   production?: ProductionConfig;
 }
+
+type SeriesFormat = 'BO1' | 'BO3' | 'BO5';
+const SERIES_FORMATS: SeriesFormat[] = ['BO1', 'BO3', 'BO5'];
 
 let mainWindow: BrowserWindow | null = null;
 let toastWindow: BrowserWindow | null = null;
@@ -557,6 +563,9 @@ async function saveTeams(input: unknown): Promise<TeamResult> {
   if (first === null || second === null) {
     return { ok: false, message: 'Each team needs a name, a 1-5 character tricode, and a logo URL.' };
   }
+  if (!SERIES_FORMATS.includes(values.seriesFormat as SeriesFormat)) {
+    return { ok: false, message: 'Choose BO1, BO3, or BO5.' };
+  }
 
   const loaded = await loadTeams(target);
   if (!loaded.ok || loaded.production === undefined) return loaded;
@@ -566,6 +575,7 @@ async function saveTeams(input: unknown): Promise<TeamResult> {
     { ...first, startingSide: 'attack' },
     { ...second, startingSide: 'defense' },
   ];
+  production.seriesFormat = values.seriesFormat as SeriesFormat;
 
   const result = await adminJson(
     target.adminUrl,
@@ -582,6 +592,31 @@ async function saveTeams(input: unknown): Promise<TeamResult> {
       ? { production: saved as ProductionConfig }
       : { production }),
   };
+}
+
+async function startSeries(input: unknown): Promise<{ ok: boolean; message?: string }> {
+  const target = adminTarget(input);
+  if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
+  if (typeof input !== 'object' || input === null) {
+    return { ok: false, message: 'Starting map wins are invalid.' };
+  }
+  const values = input as Record<string, unknown>;
+  const wins = values.startingWins;
+  if (
+    !Array.isArray(wins) ||
+    wins.length !== 2 ||
+    !wins.every((value) => Number.isInteger(value) && (value as number) >= 0)
+  ) {
+    return { ok: false, message: 'Starting map wins must be two whole numbers.' };
+  }
+
+  const result = await adminJson(
+    target.adminUrl,
+    'POST',
+    `/groups/${encodeURIComponent(target.groupCode)}/series/start`,
+    { startingWins: wins },
+  );
+  return result.ok ? { ok: true } : result;
 }
 
 async function clearStuckMatch(input: unknown): Promise<{ ok: boolean; message: string }> {
@@ -755,6 +790,10 @@ app.whenReady().then(async () => {
   ipcMain.handle('teams:save', (event, input: unknown) => {
     if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
     return saveTeams(input);
+  });
+  ipcMain.handle('series:start', (event, input: unknown) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
+    return startSeries(input);
   });
   ipcMain.handle('teams:upload-logo', (event, input: unknown) => {
     if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');

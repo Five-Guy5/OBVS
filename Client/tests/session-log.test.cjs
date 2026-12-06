@@ -97,6 +97,7 @@ test('logs connection events and event counts without credentials', () => {
   });
 
   session.handleEvent({ feature: 'match_info', key: 'match_end', value: null });
+  session.handleInfo({ feature: 'game_info', key: 'scene', value: 'MainMenu' });
   const count = entries.find((entry) => entry.event === 'session.event-count');
   assert.ok(count);
   assert.equal(count.data.total, 4);

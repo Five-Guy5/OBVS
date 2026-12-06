@@ -98,6 +98,9 @@ test.describe("timeout layout", () => {
         activeAnimation: getComputedStyle(
           document.querySelector<HTMLElement>(".timeout-team-right .timeout-dot.active")!,
         ).animationName,
+        activeDuration: getComputedStyle(
+          document.querySelector<HTMLElement>(".timeout-team-right .timeout-dot.active")!,
+        ).animationDuration,
         label: box(label),
         timer: box(timer),
         timerText: timer.textContent,
@@ -150,12 +153,9 @@ test.describe("timeout layout", () => {
     expect(metrics.rightMark).toMatchObject({ width: 134, height: 134 });
     expect(metrics.leftRounds).toBe("12");
     expect(metrics.rightRounds).toBe("0");
-    expect(metrics.leftDotCount).toBe(2);
+    expect(metrics.leftDotCount).toBe(1);
     expect(metrics.rightDotCount).toBe(2);
-    expect(metrics.leftDots).toEqual([
-      { filled: true, active: false },
-      { filled: false, active: false },
-    ]);
+    expect(metrics.leftDots).toEqual([{ filled: true, active: false }]);
     expect(metrics.rightDots).toEqual([
       { filled: true, active: true },
       { filled: true, active: false },
@@ -163,6 +163,7 @@ test.describe("timeout layout", () => {
     expect(metrics.leftActiveIndex).toBe(-1);
     expect(metrics.rightActiveIndex).toBe(0);
     expect(metrics.activeAnimation).toBe("timeout-dot-pulse");
+    expect(metrics.activeDuration).toBe("2s");
     await expect(page.locator(".timeout-arrow")).toHaveCount(0);
 
     expect(metrics.label!.width).toBeGreaterThan(240);
@@ -209,10 +210,7 @@ test.describe("timeout layout", () => {
       { filled: true, active: false },
       { filled: true, active: true },
     ]);
-    expect(activeDots.right).toEqual([
-      { filled: true, active: false },
-      { filled: false, active: false },
-    ]);
+    expect(activeDots.right).toEqual([{ filled: true, active: false }]);
 
     const gradients = await page.evaluate(() => {
       const left = document.querySelector<HTMLElement>(".timeout-rows-left .timeout-row")!;
@@ -235,6 +233,14 @@ test.describe("timeout layout", () => {
     expect(gradients.right.transform).toBe("matrix(-1, 0, 0, 1, 0, 0)");
   });
 
+  test("second timeout leaves one active orb", async ({ page }) => {
+    await openTimeout(page, "/timeout?fixture=timeout-second");
+    await expect(page.locator(".timeout-team-left .timeout-dot")).toHaveCount(1);
+    await expect(page.locator(".timeout-team-left .timeout-dot.active")).toHaveCount(1);
+    await expect(page.locator(".timeout-team-right .timeout-dot")).toHaveCount(2);
+    await expect(page.locator(".timeout-team-right .timeout-dot.active")).toHaveCount(0);
+  });
+
   test("tech pause keeps the label but removes timer, orbs, and extra copy", async ({ page }) => {
     await openTimeout(page, "/timeout?fixture=tech");
     await expect(page.locator(".timeout-label")).toHaveText("TECH PAUSE");
@@ -251,7 +257,7 @@ test.describe("timeout layout", () => {
     await openTimeout(page, "/timeout?fixture=live");
     await expect(page.locator(".timeout-timer")).toHaveText("--:--");
     await expect(page.locator(".timeout-arrow")).toHaveCount(0);
-    await expect(page.locator(".timeout-dot")).toHaveCount(4);
+    await expect(page.locator(".timeout-dot")).toHaveCount(3);
     await expect(page.locator(".timeout-dot.active")).toHaveCount(0);
   });
 

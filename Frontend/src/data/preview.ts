@@ -2,9 +2,14 @@ import type { BroadcastSnapshot } from "@obvs/protocol";
 
 import {
   agentSelectFixture,
+  bo1Fixture,
+  bo5Fixture,
+  customTimerFixture,
+  finalFixture,
   idleFixture,
   leaderboardFixture,
   liveFixture,
+  secondTimeoutFixture,
   techPauseFixture,
   timeoutFixture,
 } from "./fixtures.js";
@@ -15,10 +20,15 @@ const FIXTURES: Record<string, BroadcastSnapshot> = {
   leaderboard: leaderboardFixture,
   "agent-select": agentSelectFixture,
   timeout: timeoutFixture,
+  "timeout-second": secondTimeoutFixture,
   tech: techPauseFixture,
+  "custom-timer": customTimerFixture,
+  final: finalFixture,
+  bo1: bo1Fixture,
+  bo5: bo5Fixture,
 };
 
 export function loadFixture(name: string, flip: boolean): BroadcastSnapshot {
   const base = FIXTURES[name] ?? liveFixture;
-  return { ...base, display: { flipSides: flip } };
+  return { ...base, display: { ...base.display, flipSides: flip } };
 }

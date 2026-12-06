@@ -22,7 +22,13 @@ import {
   type ProductionParseResult,
 } from "./production.js";
 import type { MatchRegistry } from "./registry.js";
-import { editMapWinner, removeMapResult, seriesIdOf, seriesState } from "./series.js";
+import {
+  editMapWinner,
+  removeMapResult,
+  seriesIdOf,
+  seriesState,
+  winsNeeded,
+} from "./series.js";
 import { buildStatus } from "./status.js";
 import { StoreFullError, type GroupStore } from "./store.js";
 
@@ -31,7 +37,7 @@ const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const HEADERS_TIMEOUT_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const GROUP_ROUTE =
-  /^\/groups\/([^/]+)\/(config|config\/export|config\/import|series|series\/reset|client-logs|assets|end-map|match)$/;
+  /^\/groups\/([^/]+)\/(config|config\/export|config\/import|series|series\/reset|series\/start|client-logs|assets|end-map|match)$/;
 const SERIES_MAP_ROUTE = /^\/groups\/([^/]+)\/series\/maps\/([1-9]\d*)$/;
 const ASSET_ROUTE =
   /^\/assets\/([A-Za-z0-9_-]{1,64})\/([0-9a-f-]{36}\.(?:png|jpe?g|webp))$/i;
@@ -403,11 +409,42 @@ async function route(
 
       return { status: 204 };
 
+    case "series/start": {
+      allowMethods(method, ["POST"]);
+      const seriesFormat = store.production(groupCode).seriesFormat;
+      const startingWins = parseStartingWins(await readJson(request), winsNeeded(seriesFormat));
+      store.resetSeries(groupCode, new Date().toISOString(), startingWins);
+      return { status: 200, body: seriesView(store, groupCode) };
+    }
+
     default:
       allowMethods(method, ["POST"]);
       store.resetSeries(groupCode);
       return { status: 200, body: seriesView(store, groupCode) };
   }
+}
+
+function parseStartingWins(body: unknown, needed: number): [number, number] {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new HttpError(422, "Send a JSON object with startingWins.");
+  }
+
+  const { startingWins } = body as Record<string, unknown>;
+
+  if (
+    !Array.isArray(startingWins) ||
+    startingWins.length !== 2 ||
+    !startingWins.every(
+      (wins) => Number.isInteger(wins) && (wins as number) >= 0 && (wins as number) < needed,
+    )
+  ) {
+    throw new HttpError(
+      422,
+      `startingWins must contain two whole numbers from 0 to ${needed - 1}.`,
+    );
+  }
+
+  return [startingWins[0] as number, startingWins[1] as number];
 }
 
 function parseWinningTeamId(body: unknown): TeamId | null {
@@ -454,7 +491,15 @@ function seriesView(store: GroupStore, groupCode: string) {
   const seriesFormat = store.production(groupCode).seriesFormat;
   const maps = series?.maps ?? [];
   const seriesId = seriesIdOf(groupCode, series);
-  const { wins, decided } = seriesState(seriesId, maps, seriesFormat, null);
+  const startingWins = series?.startingWins ?? [0, 0];
+  const { wins, decided } = seriesState(
+    seriesId,
+    maps,
+    seriesFormat,
+    null,
+    [],
+    startingWins,
+  );
 
   return {
     groupCode,
@@ -462,6 +507,7 @@ function seriesView(store: GroupStore, groupCode: string) {
     seriesId,
     number: series?.number ?? 1,
     startedAt: series?.startedAt ?? null,
+    startingWins,
     wins,
     decided,
     maps: maps.map(({ map, winningTeamId, endedAt }) => ({ map, winningTeamId, endedAt })),

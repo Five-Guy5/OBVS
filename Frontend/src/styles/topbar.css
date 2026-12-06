@@ -1,3 +1,16 @@
+.topbar-layer {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 3000ms linear;
+}
+
+.topbar-layer.visible {
+  opacity: 1;
+}
+
 .topbar {
   position: absolute;
   z-index: 20;
@@ -14,7 +27,7 @@
   top: 0;
   left: 0;
   width: 853px;
-  height: 105px;
+  height: 100px;
   background: linear-gradient(
     90deg,
     #0c443c 0%,
@@ -33,6 +46,20 @@
   mask-size: 100% 100%;
   mask-repeat: no-repeat;
   filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.28));
+}
+
+/* Riot's timer is already on the game layer; cut a window in the bar for it. */
+.topbar.use-riot-timer .topbar-bg {
+  -webkit-mask-image: url("/assets/ui/topbar/top-hud-mask.png"), linear-gradient(#000 0 0);
+  -webkit-mask-position: center, center 22px;
+  -webkit-mask-size: 100% 100%, 170px 50px;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-composite: xor;
+  mask-image: url("/assets/ui/topbar/top-hud-mask.png"), linear-gradient(#000 0 0);
+  mask-position: center, center 22px;
+  mask-size: 100% 100%, 170px 50px;
+  mask-repeat: no-repeat;
+  mask-composite: exclude;
 }
 
 .topbar-bg.mirror {
@@ -127,6 +154,11 @@
   pointer-events: none;
 }
 
+/* Keep the round label in the top band, above Riot's timer text. */
+.topbar.use-riot-timer .topbar-center {
+  top: 0;
+}
+
 .topbar-round {
   display: block;
   color: #dfe5ea;
@@ -135,6 +167,10 @@
   font-size: 15px;
   letter-spacing: 1.8px;
   text-transform: uppercase;
+}
+
+.topbar.use-riot-timer .topbar-round {
+  line-height: 22px;
 }
 
 .topbar-timer {
@@ -156,16 +192,18 @@
   position: absolute;
   top: 80px;
   display: flex;
+  width: 56px;
   gap: 10px;
 }
 
 .topbar-pips-left {
   left: 171px;
+  justify-content: flex-end;
 }
 
 .topbar-pips-right {
   right: 165px;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .pip {

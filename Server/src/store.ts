@@ -179,9 +179,13 @@ export class GroupStore {
   }
 
   /** Start the next series now, for an admin correcting or restarting a series. */
-  resetSeries(groupCode: string, now = new Date().toISOString()): SeriesRecord {
+  resetSeries(
+    groupCode: string,
+    now = new Date().toISOString(),
+    startingWins: [number, number] = [0, 0],
+  ): SeriesRecord {
     const current = this.#records.get(groupCode);
-    const series = newSeries(current?.series ?? null, now);
+    const series = newSeries(current?.series ?? null, now, startingWins);
 
     this.#commit({ groupCode, config: current?.config ?? null, series }, "throw");
     return series;
@@ -513,15 +517,25 @@ function parseSeriesRecord(input: unknown): SeriesRecord | string {
   }
 
   const closedKeys = values.closedKeys ?? [];
+  const startingWins = values.startingWins ?? [0, 0];
 
   if (!Array.isArray(closedKeys) || !closedKeys.every((key) => typeof key === "string")) {
     return "invalid series closed keys";
+  }
+
+  if (
+    !Array.isArray(startingWins) ||
+    startingWins.length !== 2 ||
+    !startingWins.every((wins) => Number.isInteger(wins) && (wins as number) >= 0)
+  ) {
+    return "invalid series starting wins";
   }
 
   return {
     number: values.number as number,
     startedAt: values.startedAt,
     maps,
+    startingWins: [startingWins[0] as number, startingWins[1] as number],
     closedKeys: closedKeys as string[],
   };
 }

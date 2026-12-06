@@ -4,12 +4,10 @@ import type { SnapshotStore } from "../data/store.js";
 import { orderedTeams } from "../state/order.js";
 import { div } from "../ui/dom.js";
 import { leaderboardRow } from "../components/leaderboard-row.js";
-import { renderTopbar } from "../components/topbar.js";
 import { waitingPanel } from "../components/states.js";
 
-export function buildLeaderboard(snapshot: BroadcastSnapshot, store: SnapshotStore, now: number): HTMLElement {
+export function buildLeaderboard(snapshot: BroadcastSnapshot, _store: SnapshotStore, _now: number): HTMLElement {
   const page = div("page leaderboard-page");
-  page.append(renderTopbar(snapshot, store, now));
 
   const ordered = orderedTeams(snapshot);
   if (ordered === null) {

@@ -61,6 +61,16 @@ describe("view selectors", () => {
     assert.equal(topbarTimer(snapshot, 1000, 1000, false), 40000);
   });
 
+  it("anchors the agent-select countdown to the scene start", () => {
+    assert.equal(topbarTimer(agentSelectFixture, 1000, 1000, false), 80_000);
+
+    const laterPick = clone(agentSelectFixture, (snapshot) => {
+      snapshot.generatedAt = "2026-12-04T20:00:40.000Z";
+    });
+    assert.equal(topbarTimer(laterPick, 1000, 1000, false), 70_000);
+    assert.equal(topbarTimer(laterPick, 1000, 2000, false), 69_000);
+  });
+
   it("uses pause remaining time and freezes it when stale", () => {
     assert.equal(timeoutTimer(timeoutFixture, 1000, 6000, false), 40000);
     assert.equal(timeoutTimer(timeoutFixture, 1000, 6000, true), 45000);
@@ -84,6 +94,14 @@ describe("view selectors", () => {
       }
     });
     assert.equal(autoswitchView(end, 0, 0, false), "leaderboard");
+
+    const postRound = clone(liveFixture, (snapshot) => {
+      if (snapshot.match) {
+        snapshot.match.round.phase = "end";
+        snapshot.match.round.roundStartsAt = "2026-12-04T20:01:00.000Z";
+      }
+    });
+    assert.equal(autoswitchView(postRound, 0, 0, false), "live");
   });
 
   it("switches from the leaderboard 13 seconds before combat", () => {

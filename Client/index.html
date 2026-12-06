@@ -87,8 +87,24 @@
         <button id="team1-upload" type="button">Upload logo</button><br>
         <img id="team1-preview" alt="Team 2 logo preview" width="64" height="64" hidden></p>
       <button id="load-teams" type="button">Load teams</button>
-      <button id="save-teams" type="button">Save teams</button>
+      <button id="save-teams" type="button">Save teams &amp; format</button>
       <p id="teams-status" role="status" aria-live="polite"></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>Series</legend>
+      <p><label for="seriesFormat">Format</label><br>
+        <select id="seriesFormat">
+          <option value="BO1">BO1</option>
+          <option value="BO3">BO3</option>
+          <option value="BO5">BO5</option>
+        </select></p>
+      <p><strong>Starting map wins</strong><br>
+        Team 1 <input id="start-wins-0" type="number" min="0" max="2" value="0" step="1">
+        Team 2 <input id="start-wins-1" type="number" min="0" max="2" value="0" step="1"></p>
+      <button id="start-series" type="button">Start series with these wins</button>
+      <p id="series-status" role="status" aria-live="polite"></p>
+      <small>This starts a new Series and discards its recorded map results.</small>
     </fieldset>
 
     <button id="save" type="submit">Save settings</button>

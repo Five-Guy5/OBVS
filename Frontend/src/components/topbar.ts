@@ -12,7 +12,11 @@ const WIN_PIP = "/assets/icons/map-win.png";
 const EMPTY_PIP = "/assets/icons/map-undecided.png";
 
 export function renderTopbar(snapshot: BroadcastSnapshot, store: SnapshotStore, now: number): HTMLElement {
-  const root = div("topbar");
+  const agentSelect = isAgentSelect(snapshot);
+  const customTimer = snapshot.display?.customTimer ?? false;
+  const final = snapshot.match?.round.phase === "game_end";
+  const riotTimer = !agentSelect && !customTimer && !final;
+  const root = div(`topbar${riotTimer ? " use-riot-timer" : ""}`);
   const match = snapshot.match;
 
   if (match === null) {
@@ -24,17 +28,14 @@ export function renderTopbar(snapshot: BroadcastSnapshot, store: SnapshotStore, 
     return root;
   }
 
-  const agentSelect = isAgentSelect(snapshot);
   const attacking = attackingTeamId(snapshot) ?? 0;
   const leftAttacker = ordered.left.teamId === attacking;
-  const frozen = store.stale;
 
   root.append(div(`topbar-bg${leftAttacker ? " mirror" : ""}`));
   root.append(teamBlock(ordered.left, "left"));
   root.append(teamBlock(ordered.right, "right"));
 
   const center = div("topbar-center");
-  const final = match.round.phase === "game_end";
   center.append(
     span(
       final ? "topbar-round topbar-final" : "topbar-round",
@@ -42,18 +43,15 @@ export function renderTopbar(snapshot: BroadcastSnapshot, store: SnapshotStore, 
     ),
   );
 
-  if (!final) {
-    const timer = span("topbar-timer", formatTimer(topbarTimer(snapshot, store.receivedAt, now, frozen)));
+  if (!final && (agentSelect || customTimer)) {
+    const timer = span("topbar-timer", formatTimer(topbarTimer(snapshot, store.receivedAt, now, store.stale)));
     timer.dataset.timer = "topbar";
     center.append(timer);
   }
 
   root.append(center);
-
-  if (snapshot.production.seriesFormat !== "BO1") {
-    root.append(pips(snapshot, ordered.left, "topbar-pips topbar-pips-left"));
-    root.append(pips(snapshot, ordered.right, "topbar-pips topbar-pips-right"));
-  }
+  root.append(pips(snapshot, ordered.left, "topbar-pips topbar-pips-left", "left"));
+  root.append(pips(snapshot, ordered.right, "topbar-pips topbar-pips-right", "right"));
 
   if (!agentSelect && match.round.phase !== "game_end") {
     const spike = div(`topbar-spike${leftAttacker ? " left" : ""}`);
@@ -74,13 +72,22 @@ function teamBlock(team: TeamSnapshot, side: "left" | "right"): HTMLElement {
   return block;
 }
 
-function pips(snapshot: BroadcastSnapshot, team: TeamSnapshot, className: string): HTMLElement {
+function pips(
+  snapshot: BroadcastSnapshot,
+  team: TeamSnapshot,
+  className: string,
+  side: "left" | "right",
+): HTMLElement {
   const root = div(className);
-  const total = snapshot.production.seriesFormat === "BO5" ? 5 : 3;
+  const required = snapshot.production.seriesFormat === "BO5"
+    ? 3
+    : snapshot.production.seriesFormat === "BO3" ? 2 : 1;
   const won = snapshot.series.wins[team.teamId] ?? 0;
 
-  for (let index = 0; index < total; index += 1) {
-    root.append(img(index < won ? WIN_PIP : EMPTY_PIP, index < won ? "pip won" : "pip", ""));
+  for (let index = 0; index < required; index += 1) {
+    // The innermost pip is the last slot on the left and the first on the right.
+    const lit = side === "left" ? index >= required - won : index < won;
+    root.append(img(lit ? WIN_PIP : EMPTY_PIP, lit ? "pip won" : "pip", ""));
   }
 
   return root;

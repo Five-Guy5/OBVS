@@ -4,12 +4,10 @@ import type { SnapshotStore } from "../data/store.js";
 import { orderedTeams } from "../state/order.js";
 import { div } from "../ui/dom.js";
 import { playerCard } from "../components/player-card.js";
-import { renderTopbar } from "../components/topbar.js";
 import { waitingPanel } from "../components/states.js";
 
-export function buildLive(snapshot: BroadcastSnapshot, store: SnapshotStore, now: number): HTMLElement {
+export function buildLive(snapshot: BroadcastSnapshot, _store: SnapshotStore, _now: number): HTMLElement {
   const page = div("page live-page");
-  page.append(renderTopbar(snapshot, store, now));
 
   const ordered = orderedTeams(snapshot);
   if (ordered === null) {

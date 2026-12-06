@@ -127,6 +127,8 @@ export interface MatchSnapshot {
   map: string | null;
   gameMode: string | null;
   scene?: Scene | null;
+  /** When the current scene began; anchors the agent-select countdown. */
+  sceneStartedAt?: string | null;
   round: RoundSnapshot;
   spike: SpikeState | null;
   thresholds: MatchThresholds;
@@ -156,5 +158,7 @@ export interface BroadcastSnapshot {
   /** Production display preference; all OBS sources render the same order. */
   display?: {
     flipSides: boolean;
+    /** Draw the overlay timer instead of leaving Riot's timer visible. */
+    customTimer?: boolean;
   };
 }

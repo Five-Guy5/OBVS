@@ -89,7 +89,7 @@
 }
 
 .timeout-dot.active {
-  animation: timeout-dot-pulse 1s ease-in-out infinite;
+  animation: timeout-dot-pulse 2s ease-in-out infinite;
 }
 
 @keyframes timeout-dot-pulse {
