@@ -9,6 +9,7 @@ import type {
   ProductionConfig,
   RoundResult,
   RoundState,
+  Scene,
   SeriesState,
   SpikeSite,
   SpikeStatus,
@@ -50,6 +51,8 @@ export interface PlayerSnapshot {
   ult: PlayerUlt | null;
   spikeCarrier: boolean | null;
   observed: boolean | null;
+  locked?: boolean | null;
+  roundSpend?: number | null;
   abilities: AbilityCharge[] | null;
   resources: AgentResource[] | null;
   availability: FieldAvailabilityMap<PlayerField>;
@@ -73,6 +76,15 @@ export interface TeamSnapshot extends TeamIdentity {
 }
 
 export type TeamTuple = [TeamSnapshot, TeamSnapshot];
+
+export interface RoundSnapshot extends RoundState {
+  /** End of the current phase (buy, combat, or post-round). */
+  phaseEndsAt?: string | null;
+  /** Start of the current/upcoming Round Phase (combat). */
+  roundStartsAt?: string | null;
+  /** Start of the current/upcoming buy phase. */
+  buyStartsAt?: string | null;
+}
 
 export interface SpikeState {
   status: SpikeStatus;
@@ -114,7 +126,12 @@ export interface MatchSnapshot {
   running: boolean;
   map: string | null;
   gameMode: string | null;
-  round: RoundState;
+  scene?: Scene | null;
+  /** When the current scene began; anchors the agent-select countdown. */
+  sceneStartedAt?: string | null;
+  /** Last round number seen at a buy phase; the label must not advance earlier. */
+  displayRound?: number;
+  round: RoundSnapshot;
   spike: SpikeState | null;
   thresholds: MatchThresholds;
   /** Active timeout or tech pause; null when play is not paused. */
@@ -140,4 +157,10 @@ export interface BroadcastSnapshot {
   series: SeriesState;
   production: ProductionConfig;
   capabilities: CapabilityAdvertisement;
+  /** Production display preference; all OBS sources render the same order. */
+  display?: {
+    flipSides: boolean;
+    /** Draw the overlay timer instead of leaving Riot's timer visible. */
+    customTimer?: boolean;
+  };
 }

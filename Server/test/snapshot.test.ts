@@ -33,6 +33,7 @@ function input(patch: Partial<SnapshotInput> = {}): SnapshotInput {
     seriesResults: [],
     production,
     capabilities: DEFAULT_CAPABILITIES,
+    display: { flipSides: false },
     ...patch,
   };
 }

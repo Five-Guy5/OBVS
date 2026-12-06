@@ -21,6 +21,7 @@ const HOTKEYS = {
   techPause: 'Control+Alt+T', timeoutLeft: 'Control+Alt+1',
   timeoutRight: 'Control+Alt+2', spikePlanted: 'Control+Alt+3'
 };
+const END_MAP = 'Control+Shift+5';
 const EXPECT = [
   { accelerator: HOTKEYS.techPause,    action: 'tech_pause_toggle', sent: 'Tech pause toggled',  queued: 'Tech pause queued' },
   { accelerator: HOTKEYS.timeoutLeft,  action: 'timeout_left',      sent: 'Left timeout sent',   queued: 'Left timeout queued' },
@@ -112,7 +113,7 @@ async function launchApp() {
   try {
     delete require.cache[MAIN];
     require(MAIN);
-    await waitFor(() => shortcuts.size === 4, 2_000, 'hotkeys to register');
+    await waitFor(() => shortcuts.size === 5, 2_000, 'hotkeys to register');
   } finally {
     Module._load = realLoad;
   }
@@ -213,6 +214,22 @@ test('every global hotkey is registered and shows its confirmation with an activ
   }
 });
 
+test('the End map hotkey sends match.end and stops the session', async () => {
+  await seed({ outbox: seededOutbox() });
+  const app = await launchApp();
+  await waitFor(() => sockets.length === 1);
+  sockets[0].open();
+  sockets[0].receive(ACCEPTED);
+
+  const before = sockets[0].sent.length;
+  app.shortcuts.get(END_MAP)();
+
+  assert.equal(app.toastText(), 'Map ended');
+  const ended = sockets[0].sent.slice(before).find((event) => event.type === 'match.end');
+  assert.deepEqual(ended.payload, { winningTeamId: null });
+  assert.equal(sockets[0].readyState, 3, 'the Client closes a finished Match');
+});
+
 test('the toast cannot take focus from the game', async () => {
   await seed({ outbox: seededOutbox() });
   const app = await launchApp();
@@ -239,6 +256,10 @@ test('with no active match every hotkey says so and emits nothing', async () => 
     assert.equal(app.toastText(), 'No active match', accelerator);
     assert.equal(app.toast.shown.length, shownBefore + 1, 'the Observer still gets feedback');
   }
+  const shownBefore = app.toast.shown.length;
+  app.shortcuts.get(END_MAP)();
+  assert.equal(app.toastText(), 'No live match to end');
+  assert.equal(app.toast.shown.length, shownBefore + 1);
   assert.equal(sockets.length, 0, 'no connection and no event for a hotkey with no match');
 });
 

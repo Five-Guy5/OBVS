@@ -99,6 +99,24 @@ describe("applyEvent round tracking", () => {
     assert.deepEqual(state.roundsWon, [1, 1]);
   });
 
+  it("holds the displayed round until the next buy phase", () => {
+    let state = applyEvent(
+      initialMatchState(),
+      event("r1", "round", "2026-01-01T00:00:01Z", { number: 1, phase: "shopping" }),
+    );
+    assert.equal(state.displayRound, 1);
+
+    state = applyEvent(state, event("r2", "round", "2026-01-01T00:00:10Z", { number: 1, phase: "end" }));
+    assert.equal(state.displayRound, 1);
+
+    // GEP may already report the next number during the post-round screen.
+    state = applyEvent(state, event("r3", "round", "2026-01-01T00:00:12Z", { number: 2, phase: "end" }));
+    assert.equal(state.displayRound, 1);
+
+    state = applyEvent(state, event("r4", "round", "2026-01-01T00:00:20Z", { number: 2, phase: "shopping" }));
+    assert.equal(state.displayRound, 2);
+  });
+
   it("does not invent history when the score jumps", () => {
     const state = replay([
       event("c1", "score", "2026-01-01T00:00:01Z", { rounds: [5, 3] }),
@@ -215,6 +233,33 @@ describe("applyEvent pause state", () => {
     assert.deepEqual(left.timeoutsUsed, [1, 0]);
     assert.equal(right.pause?.kind === "timeout" && right.pause.teamId, 1);
     assert.deepEqual(right.timeoutsUsed, [0, 1]);
+  });
+
+  it("ends the same team's timeout on the next hotkey and keeps it consumed", () => {
+    const state = replay(
+      [
+        event("r1", "round", "2026-01-01T00:00:00Z", { number: 1, phase: "combat" }),
+        event("p1", "manual", "2026-01-01T00:00:10Z", { action: "timeout_left" }),
+        event("p2", "manual", "2026-01-01T00:00:20Z", { action: "timeout_left" }),
+      ],
+      timeout,
+    );
+
+    assert.equal(state.pause, null);
+    assert.deepEqual(state.timeoutsUsed, [1, 0]);
+    assert.equal(Date.parse(state.phaseEndsAt ?? ""), Date.parse("2026-01-01T00:01:49Z"));
+
+    const otherTeam = replay(
+      [
+        event("r1", "round", "2026-01-01T00:00:00Z", { number: 1, phase: "combat" }),
+        event("p1", "manual", "2026-01-01T00:00:10Z", { action: "timeout_left" }),
+        event("p2", "manual", "2026-01-01T00:00:20Z", { action: "timeout_right" }),
+      ],
+      timeout,
+    );
+    assert.equal(otherTeam.pause?.kind, "timeout");
+    assert.equal(otherTeam.pause?.teamId, 0);
+    assert.deepEqual(otherTeam.timeoutsUsed, [1, 0]);
   });
 
   it("enforces countsPerTeam", () => {

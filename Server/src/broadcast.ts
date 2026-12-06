@@ -43,11 +43,14 @@ export interface BroadcasterOptions {
   production?: ProductionConfig;
   minPushIntervalMs?: number;
   observability?: Observability;
+  /** True renders the overlay timer; false leaves Riot's timer visible. */
+  customTimer?: boolean;
 }
 
 interface GroupState {
   last: BroadcastSnapshot | null;
   lastContent: string | null;
+  flipSides: boolean;
 }
 
 interface Channel {
@@ -65,6 +68,7 @@ export class Broadcaster {
   readonly #store: GroupStore;
   readonly #capabilities: CapabilityAdvertisement;
   readonly #minPushIntervalMs: number;
+  readonly #customTimer: boolean;
   readonly #groups = new Map<string, GroupState>();
   readonly #channels = new Map<string, Channel>();
   readonly #stopListening: Array<() => void>;
@@ -75,6 +79,7 @@ export class Broadcaster {
     this.#store = options.store ?? new GroupStore(null, options.production ?? DEFAULT_PRODUCTION);
     this.#capabilities = options.capabilities;
     this.#minPushIntervalMs = options.minPushIntervalMs ?? DEFAULT_MIN_PUSH_INTERVAL_MS;
+    this.#customTimer = options.customTimer ?? false;
     this.observability = options.observability ?? new Observability();
     this.#stopListening = [
       registry.onChange((groupCode) => this.#changed(groupCode)),
@@ -128,6 +133,16 @@ export class Broadcaster {
     return total;
   }
 
+  /** Cosmetic, server-authoritative left/right display preference. */
+  toggleFlip(groupCode: string): void {
+    const group = this.#group(groupCode);
+    group.flipSides = !group.flipSides;
+
+    if (this.#channels.has(groupCode)) {
+      this.#schedule(groupCode);
+    }
+  }
+
   /**
    * The group's current snapshot. The sequence rises only when the content changes,
    * and restarts at 0 when the live matchId changes.
@@ -143,8 +158,10 @@ export class Broadcaster {
       seriesId: seriesIdOf(groupCode, series),
       seriesResults: series?.maps ?? [],
       closedSeriesKeys: series?.closedKeys ?? [],
+      seriesStartingWins: series?.startingWins ?? [0, 0],
       production: this.#store.production(groupCode),
       capabilities: this.#capabilities,
+      display: { flipSides: group.flipSides, customTimer: this.#customTimer },
       nowMs,
     });
     const serialized = JSON.stringify(content);
@@ -336,7 +353,7 @@ export class Broadcaster {
     let group = this.#groups.get(groupCode);
 
     if (group === undefined) {
-      group = { last: null, lastContent: null };
+      group = { last: null, lastContent: null, flipSides: false };
       this.#groups.set(groupCode, group);
     }
 
@@ -370,6 +387,7 @@ export function createBroadcaster(
   return new Broadcaster(registry, {
     store,
     capabilities: config.capabilities,
+    customTimer: config.useCustomTimer ?? false,
     ...(observability === undefined ? {} : { observability }),
   });
 }
@@ -463,6 +481,38 @@ function handleSubscriber(
   console.log(`[broadcast] subscribe ${ip} group=${groupCode}`);
   broadcaster.observability.log("info", "broadcast.subscribe", { groupCode, data: { ip } });
   broadcaster.subscribe(groupCode, subscriber);
+
+  // Frontends are normally read-only; the only writes are the cosmetic flip and ping.
+  let controlWindowStart = 0;
+  let controlCount = 0;
+  socket.on("message", (data) => {
+    const now = Date.now();
+    if (now - controlWindowStart >= 1000) {
+      controlWindowStart = now;
+      controlCount = 0;
+    }
+    if (++controlCount > 10) {
+      return;
+    }
+
+    let message: unknown;
+    try {
+      message = JSON.parse(data.toString());
+    } catch {
+      return;
+    }
+
+    if (typeof message !== "object" || message === null) {
+      return;
+    }
+
+    const type = (message as { type?: unknown }).type;
+    if (type === "display.flip") {
+      broadcaster.toggleFlip(groupCode);
+    } else if (type === "ping" && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "pong" }));
+    }
+  });
 }
 
 /** Send guard: skip closed sockets and drop subscribers too slow to keep up. */

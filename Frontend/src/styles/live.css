@@ -1,0 +1,474 @@
+.live-cards {
+  position: absolute;
+  bottom: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  --card-scale: 0.8;
+}
+
+.live-cards-left {
+  left: 6px;
+  align-items: flex-start;
+}
+
+.live-cards-right {
+  right: 6px;
+  align-items: flex-end;
+}
+
+.player-card-slot {
+  position: relative;
+  width: calc(422px * var(--card-scale));
+  height: calc(125px * var(--card-scale));
+}
+
+.player-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 422px;
+  height: 125px;
+  overflow: hidden;
+  transform: scale(var(--card-scale));
+  transform-origin: top left;
+}
+
+.player-card::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  content: "";
+}
+
+.player-card:not(.dead)::before {
+  position: absolute;
+  top: 80px;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 2px;
+  background: var(--side-line);
+  content: "";
+  opacity: 0.95;
+  box-shadow: 0 0 4px var(--side-line);
+}
+
+.live-cards-right .player-card {
+  right: 0;
+  left: auto;
+  transform-origin: top right;
+}
+
+.player-card-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+
+/* The exported baseplates are left-oriented for defense and right-oriented for
+   attack. Mirror only when the displayed side differs from the asset. */
+.player-card.left.side-attack .player-card-bg {
+  transform: scaleX(-1);
+}
+
+.player-card.right.side-defense .player-card-bg {
+  transform: scaleX(-1);
+}
+
+.player-card-agent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 96px;
+  height: 80px;
+  overflow: hidden;
+}
+
+.player-card.right .player-card-agent {
+  right: 0;
+  left: auto;
+}
+
+.player-card-agent-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.player-card.left .player-card-agent-img {
+  transform: scaleX(-1);
+}
+
+.player-card-agent-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--text-dim);
+  font-family: var(--font-display);
+  font-size: 32px;
+}
+
+.player-card-spike {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.player-card.right .player-card-spike {
+  right: 0;
+  left: auto;
+}
+
+.player-card-observed {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  width: 17px;
+  height: 17px;
+  color: #e7edf2;
+}
+
+.player-card.right .player-card-observed {
+  right: auto;
+  left: 3px;
+}
+
+.player-card-main {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  bottom: 6px;
+  left: 102px;
+  display: flex;
+  flex-direction: column;
+}
+
+.player-card.right .player-card-main {
+  right: 102px;
+  left: 14px;
+  text-align: right;
+}
+
+.player-card.right .player-card-top {
+  flex-direction: row-reverse;
+}
+
+.player-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.player-card-name {
+  max-width: 180px;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-card-credits {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.player-card .credit-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.player-card-kda {
+  margin-top: 5px;
+  color: #d5dbe1;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 0.2px;
+}
+
+.player-card-loadout {
+  position: absolute;
+  right: 0;
+  bottom: 47px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.player-card.right .player-card-loadout {
+  right: auto;
+  left: 0;
+  flex-direction: row-reverse;
+}
+
+.player-card-weapon {
+  max-width: 140px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.player-card-armor {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.player-card-armor-empty {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+}
+
+.player-card.right .player-card-weapon {
+  transform: scaleX(-1);
+}
+
+.player-card-dead {
+  color: #8d949d;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 1.2px;
+}
+
+.player-card.dead .player-card-bg {
+  opacity: 0.8;
+}
+
+.player-card.dead .player-card-agent-img,
+.player-card.dead .player-card-weapon,
+.player-card.dead .player-card-armor {
+  filter: grayscale(1);
+  opacity: 0.65;
+}
+
+.player-card.dead .player-card-name,
+.player-card.dead .player-card-kda,
+.player-card.dead .player-card-credits {
+  color: #8d949d;
+}
+
+.ult-meter {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 7px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+}
+
+.player-card.right .ult-meter {
+  right: 7px;
+  left: 8px;
+  flex-direction: row-reverse;
+}
+
+.ult-meter-icon {
+  width: 31px;
+  height: 31px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.ult-meter-segments {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+}
+
+.player-card.right .ult-meter-segments {
+  flex-direction: row-reverse;
+}
+
+.ult-segment {
+  flex: 1;
+  height: 12px;
+  min-width: 0;
+  border-radius: 2px;
+  background: var(--ult-off);
+}
+
+.ult-segment.filled {
+  background: var(--ult-on);
+}
+
+.ult-meter-ready {
+  flex: 1;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: 1px;
+  color: #fff;
+  text-shadow:
+    0 0 6px rgba(255, 255, 255, 0.55),
+    0 0 14px rgba(126, 214, 255, 0.35),
+    0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.player-card.right .ult-meter-ready {
+  text-align: right;
+}
+
+.ult-ring {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.ult-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ult-ring-segment {
+  fill: none;
+  stroke: var(--ult-off);
+  stroke-width: 4;
+  stroke-linecap: butt;
+}
+
+.ult-ring-segment.filled {
+  stroke: var(--ult-on);
+}
+
+.ult-ring.ready .ult-ring-segment.filled {
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.65));
+}
+
+.ult-ring-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 58%;
+  height: 58%;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+}
+
+
+.player-card.dead .player-card-agent-img {
+  filter: grayscale(1);
+}
+
+.player-card.dead .player-card-bg {
+  opacity: 0.5;
+}
+
+.player-card.dead .player-card-agent {
+  width: 96px;
+  height: 56px;
+}
+
+.player-card-dead-top {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  left: 102px;
+}
+
+.player-card.right .player-card-dead-top {
+  right: 102px;
+  left: 14px;
+  text-align: right;
+}
+
+.player-card.dead .player-card-name {
+  max-width: 210px;
+  color: #e7ebef;
+  font-size: 26px;
+}
+
+.player-card-dead-bottom {
+  position: absolute;
+  right: 19px;
+  bottom: 12px;
+  left: 19px;
+  display: flex;
+  align-items: center;
+  gap: 40px;
+}
+
+.player-card.right .player-card-dead-bottom {
+  flex-direction: row-reverse;
+}
+
+.player-card.dead .player-card-kda {
+  flex: 1;
+  margin: 0;
+  color: #e7ebef;
+  font-size: 22px;
+}
+
+.player-card.right .player-card-dead-bottom .player-card-kda {
+  text-align: right;
+}
+
+.player-card-dead-credits {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 87px;
+  color: #e7ebef;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.player-card.right .player-card-dead-credits {
+  margin-right: 0;
+  margin-left: 87px;
+}
+
+.player-card.dead .player-card-dead-credits .credit-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.player-card.dead .ult-ring {
+  opacity: 0.5;
+}
+
+.player-card.dead .ult-ring-segment {
+  stroke: var(--ult-off);
+}
+
+.player-card.dead .ult-ring-segment.filled {
+  stroke: var(--ult-on);
+}
+
+
+.player-card.dead::after {
+  display: none;
+}

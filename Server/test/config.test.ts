@@ -26,6 +26,10 @@ describe("server config", () => {
     assert.equal(config.adminPort, DEFAULT_ADMIN_PORT);
     assert.equal(config.adminKey, null);
     assert.deepEqual(config.adminOrigins, []);
+    assert.equal(config.gepCapture, false);
+    assert.equal(config.gepCaptureDir, null);
+    assert.equal(config.gepCaptureMaxBytes, 512 * 1024 * 1024);
+    assert.equal(config.useCustomTimer, false);
   });
 
   it("reads config API and storage settings from the environment", () => {
@@ -55,6 +59,35 @@ describe("server config", () => {
 
   it("treats a blank admin key as unset, leaving the config API off", () => {
     assert.equal(loadConfig({ OBVS_ADMIN_KEY: "" }).adminKey, null);
+  });
+
+  it("reads GEP capture settings", () => {
+    const config = loadConfig({
+      OBVS_GEP_CAPTURE: "1",
+      OBVS_GEP_CAPTURE_DIR: " C:\\captures ",
+      OBVS_GEP_CAPTURE_MAX_MB: "64",
+    });
+
+    assert.equal(config.gepCapture, true);
+    assert.equal(config.gepCaptureDir, "C:\\captures");
+    assert.equal(config.gepCaptureMaxBytes, 64 * 1024 * 1024);
+  });
+
+  it("reads the custom timer switch", () => {
+    assert.equal(loadConfig({ OBVS_USE_CUSTOM_TIMER: "1" }).useCustomTimer, true);
+    assert.equal(loadConfig({ OBVS_USE_CUSTOM_TIMER: "true" }).useCustomTimer, true);
+    assert.equal(loadConfig({ OBVS_USE_CUSTOM_TIMER: "0" }).useCustomTimer, false);
+  });
+
+  it("rejects an invalid GEP capture size", () => {
+    assert.throws(
+      () => loadConfig({ OBVS_GEP_CAPTURE_MAX_MB: "0" }),
+      /OBVS_GEP_CAPTURE_MAX_MB/,
+    );
+    assert.throws(
+      () => loadConfig({ OBVS_GEP_CAPTURE_MAX_MB: "1.5" }),
+      /OBVS_GEP_CAPTURE_MAX_MB/,
+    );
   });
 
   it("reads broadcast settings from the environment", () => {

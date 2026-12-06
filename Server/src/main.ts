@@ -5,11 +5,13 @@ import type { WebSocketServer } from "ws";
 import { startAdminServer } from "./admin.js";
 import { createBroadcaster, startBroadcastServer } from "./broadcast.js";
 import { DEFAULT_PRODUCTION, loadConfig } from "./config.js";
+import { loadRootEnv } from "./env.js";
 import { startIngestServer } from "./ingest.js";
 import { Observability } from "./observability.js";
 import { MatchRegistry } from "./registry.js";
 import { GroupStore } from "./store.js";
 
+loadRootEnv();
 const config = loadConfig();
 const observability = new Observability();
 const host = config.host ?? "127.0.0.1";

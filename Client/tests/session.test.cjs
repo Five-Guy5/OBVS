@@ -161,21 +161,51 @@ test('relays native-style payloads that carry data instead of value', () => {
   });
 });
 
-test('stops at game_end and discards the match secret', () => {
+test('waits for the final score, then ends at game_end and discards the match secret', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { session, sockets, changes } = createSession();
   const socket = goLive(session, sockets);
   const before = socket.sent.length;
 
   session.handleInfo({ feature: 'match_info', key: 'round_phase', value: 'game_end' });
+  assert.equal(session.status.state, 'live');
+
+  // GEP's last score update lands just after game_end; it must precede match.end.
+  session.handleInfo({
+    feature: 'match_info',
+    key: 'match_score',
+    value: { team_0: 13, team_1: 5 },
+  });
+  t.mock.timers.tick(1_999);
+  assert.equal(session.status.state, 'live');
+  t.mock.timers.tick(1);
 
   assert.equal(session.status.state, 'idle');
   assert.deepEqual(changes.map((status) => status.state).slice(-2), ['stopping', 'idle']);
-  assert.ok(socket.sent.slice(before).some((event) => event.type === 'match.end'));
+
+  const events = socket.sent.slice(before);
+  const scoreAt = events.findIndex((event) => event.type === 'score');
+  const endAt = events.findIndex((event) => event.type === 'match.end');
+  assert.ok(scoreAt >= 0);
+  assert.ok(endAt > scoreAt);
+  assert.deepEqual(events[endAt].payload, { winningTeamId: null });
 
   session.connect();
   const next = sockets.at(-1);
   next.open();
   assert.equal('matchSecret' in next.sent[0], false);
+});
+
+test('ends a custom-game map from the operator hotkey', () => {
+  const { session, sockets, changes } = createSession();
+  const socket = goLive(session, sockets);
+  const before = socket.sent.length;
+
+  assert.equal(session.endMap(), 'sent');
+  assert.equal(session.status.state, 'idle');
+  const event = socket.sent.slice(before).find((entry) => entry.type === 'match.end');
+  assert.deepEqual(event.payload, { winningTeamId: null });
+  assert.deepEqual(changes.map((status) => status.state).slice(-2), ['stopping', 'idle']);
 });
 
 test('manual disconnect keeps the secret for a mid-match reconnect', () => {
@@ -341,9 +371,9 @@ test('does not reuse a previous round after a new match', () => {
   goLive(session, sockets);
   session.handleInfo({ feature: 'match_info', key: 'round_number', value: '5' });
   session.handleInfo({ feature: 'match_info', key: 'round_phase', value: 'game_end' });
+  session.handleInfo({ feature: 'game_info', key: 'scene', value: 'MainMenu' });
   assert.equal(session.status.state, 'idle');
 
-  session.handleInfo({ feature: 'game_info', key: 'scene', value: 'MainMenu' });
   session.handleInfo({ feature: 'game_info', key: 'scene', value: 'CharacterSelectPersistentLevel' });
   const next = sockets.at(-1);
   next.open();
@@ -501,6 +531,7 @@ test('discards the secret and outbox when the match ends', () => {
   goLive(session, sockets);
 
   session.handleInfo({ feature: 'match_info', key: 'round_phase', value: 'game_end' });
+  session.handleInfo({ feature: 'game_info', key: 'scene', value: 'MainMenu' });
 
   assert.equal(session.status.state, 'idle');
   assert.ok(outbox.cleared > 0);
@@ -512,7 +543,7 @@ test('discards the secret and outbox when the match ends', () => {
   assert.equal('matchSecret' in next.sent[0], false);
 });
 
-test('a rejected resume discards the stored secret and outbox', () => {
+test('a rejected resume discards the stored secret and retries with a fresh Match', () => {
   const outbox = new FakeOutbox();
   const { session, sockets } = createSession({ outbox });
   session.restore(storedSession('stale-secret', [storedEvent('stale-1')]));
@@ -521,13 +552,15 @@ test('a rejected resume discards the stored secret and outbox', () => {
   sockets[0].open();
   sockets[0].receive({ accepted: false, reason: 'Match Secret rejected or missing.' });
 
-  assert.equal(session.status.state, 'idle');
+  assert.equal(session.status.state, 'connecting');
   assert.deepEqual(outbox.last(), { cleared: true });
+  assert.equal(sockets.length, 2);
 
-  session.connect();
-  const next = sockets.at(-1);
+  const next = sockets[1];
   next.open();
   assert.equal('matchSecret' in next.sent[0], false);
+  next.receive(accepted);
+  assert.equal(session.status.state, 'live');
 });
 
 test('keeps retrying a resume while the server still sees the old socket', (t) => {

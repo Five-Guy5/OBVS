@@ -9,6 +9,7 @@ import {
   type PlayerSnapshot,
   type PlayerTuple,
   type ProductionConfig,
+  type RoundSnapshot,
   type SeriesFormat,
   type SeriesState,
   type TeamId,
@@ -35,8 +36,12 @@ export interface SnapshotInput {
   seriesResults: readonly SeriesResult[];
   /** Maps from earlier series; a live Match still on one of them is not shown. */
   closedSeriesKeys?: readonly string[];
+  /** Wins the Series started with, before any recorded map. */
+  seriesStartingWins?: [number, number];
   production: ProductionConfig;
   capabilities: CapabilityAdvertisement;
+  /** Production display preference; all overlays render the same order. */
+  display: { flipSides: boolean; customTimer?: boolean };
   /** Clock for pause remaining time; defaults to the current time. */
   nowMs?: number;
 }
@@ -66,6 +71,7 @@ export function buildSnapshotContent(input: SnapshotInput): SnapshotContent {
     series: buildSeries(input, production.seriesFormat),
     production,
     capabilities: structuredClone(input.capabilities),
+    display: { ...input.display },
   };
 }
 
@@ -80,7 +86,10 @@ function buildMatch(
     running: state.running,
     map: state.map,
     gameMode: state.gameMode,
-    round: { ...state.round },
+    scene: state.scene,
+    sceneStartedAt: state.sceneStartedAt,
+    displayRound: state.displayRound,
+    round: buildRound(state),
     spike: state.spike === null ? null : { ...state.spike },
     thresholds,
     pause: buildPause(state.pause, nowMs),
@@ -90,6 +99,15 @@ function buildMatch(
       buildTeam(1, state, production, thresholds),
     ],
     availability: structuredClone(state.availability),
+  };
+}
+
+function buildRound(state: MatchState): RoundSnapshot {
+  return {
+    ...state.round,
+    phaseEndsAt: state.phaseEndsAt,
+    roundStartsAt: state.roundStartsAt,
+    buyStartsAt: state.buyStartsAt,
   };
 }
 
@@ -211,6 +229,8 @@ function buildPlayer(
     ult: player.ult === null ? null : { ...player.ult },
     spikeCarrier: player.spikeCarrier,
     observed: observedPuuid === null ? null : observedPuuid === player.puuid,
+    locked: player.locked,
+    roundSpend: player.roundSpend,
     abilities: null,
     resources: null,
     availability,
@@ -232,6 +252,8 @@ function placeholderPlayer(): PlayerSnapshot {
     ult: null,
     spikeCarrier: null,
     observed: null,
+    locked: null,
+    roundSpend: null,
     abilities: null,
     resources: null,
     availability: {},
@@ -249,6 +271,7 @@ function buildSeries(input: SnapshotInput, format: SeriesFormat): SeriesState {
       ? null
       : { key: seriesKey(live.matchId, live.state), map: live.state.map },
     input.closedSeriesKeys,
+    input.seriesStartingWins ?? [0, 0],
   );
 }
 

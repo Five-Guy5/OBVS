@@ -165,7 +165,7 @@ test('resume: the Client adopts a rotated Match Secret for the next reconnect', 
   assert.equal(h.ingest.logons[2].matchSecret, 'secret-2');
 });
 
-test('S.2.3 / 4a: a wrong Match Secret on a live Match is rejected with a visible reason', (t) => {
+test('S.2.3 / 4a: a wrong Match Secret on a live Match is rejected and retried without it', (t) => {
   useFakeClock(t);
   const outbox = new H.SpyOutbox();
   const h = H.createHarness({ t, outbox });
@@ -177,7 +177,8 @@ test('S.2.3 / 4a: a wrong Match Secret on a live Match is rejected with a visibl
   assert.equal(h.session.status.state, 'idle');
   assert.equal(h.session.status.error, H.MATCH_SECRET_REJECTION);
   h.advance(60_000);
-  assert.equal(h.net.sockets.length, 1, 'a rejected secret is never retried');
+  assert.equal(h.net.sockets.length, 2, 'a rejected secret is retried once without it');
+  assert.equal('matchSecret' in h.ingest.logons[1], false);
   assert.deepEqual(outbox.last(), { cleared: true });
 });
 
@@ -227,6 +228,7 @@ test('3b: the Match ending during an outage stops retrying and discards the secr
   h.advance(3_000);
 
   h.session.handleInfo({ feature: 'match_info', key: 'round_phase', value: 'game_end' });
+  h.advance(2_000);
   assert.equal(h.session.status.state, 'idle');
   const count = h.net.attempts.length;
   h.advance(60_000);

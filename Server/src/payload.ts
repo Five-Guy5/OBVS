@@ -27,6 +27,7 @@ const ARMOR_TIERS = {
   none: true,
   light: true,
   heavy: true,
+  regen: true,
 } as const satisfies Record<ArmorTier, true>;
 
 const MANUAL_ACTIONS = {

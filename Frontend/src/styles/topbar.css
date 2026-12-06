@@ -1,0 +1,265 @@
+.topbar-layer {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 3000ms linear;
+}
+
+.topbar-layer.visible {
+  opacity: 1;
+}
+
+.topbar {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 50%;
+  width: 853px;
+  height: 177px;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.42));
+}
+
+.topbar-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 853px;
+  height: 100px;
+  background: linear-gradient(
+    90deg,
+    #0c443c 0%,
+    #0e3833 12%,
+    #0c151e 28%,
+    #0c151e 68%,
+    #28171e 84%,
+    #481923 100%
+  );
+  -webkit-mask-image: url("/assets/ui/topbar/top-hud-mask.png");
+  -webkit-mask-position: center;
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-image: url("/assets/ui/topbar/top-hud-mask.png");
+  mask-position: center;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.28));
+}
+
+/* Riot's timer is already on the game layer; cut a window in the bar for it. */
+.topbar.use-riot-timer .topbar-bg {
+  -webkit-mask-image: url("/assets/ui/topbar/top-hud-mask.png"), linear-gradient(#000 0 0);
+  -webkit-mask-position: center, center 22px;
+  -webkit-mask-size: 100% 100%, 124px 40px;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-composite: xor;
+  mask-image: url("/assets/ui/topbar/top-hud-mask.png"), linear-gradient(#000 0 0);
+  mask-position: center, center 22px;
+  mask-size: 100% 100%, 124px 40px;
+  mask-repeat: no-repeat;
+  mask-composite: exclude;
+}
+
+.topbar-bg.mirror {
+  transform: scaleX(-1);
+}
+
+.topbar-team {
+  position: absolute;
+  /* The topbar mask moved up 5px; keep the identity content on the same edge. */
+  top: -1px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 300px;
+  height: 70px;
+}
+
+.topbar-team-left {
+  left: 38px;
+}
+
+.topbar-team-right {
+  right: 38px;
+  width: 220px;
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.topbar-team-mark {
+  width: 50px;
+  height: 50px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.topbar-team-mark .team-mark-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+}
+
+.team-mark-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 0.5px;
+}
+
+.topbar-team-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topbar-tricode {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 34px;
+  line-height: 0.9;
+  letter-spacing: 0.4px;
+}
+
+.topbar-score {
+  margin-left: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 48px;
+  line-height: 1;
+}
+
+.topbar-team-right .topbar-score {
+  margin-right: 0;
+  margin-left: 0;
+}
+
+.topbar-center {
+  position: absolute;
+  top: 15px;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Keep the round label in the top band, above Riot's timer text. */
+.topbar.use-riot-timer .topbar-center {
+  top: 0;
+}
+
+.topbar-round {
+  display: block;
+  color: #dfe5ea;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+}
+
+.topbar.use-riot-timer .topbar-round {
+  line-height: 22px;
+}
+
+.topbar-timer {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 46px;
+  line-height: 0.95;
+  letter-spacing: 0.4px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+
+.topbar-final {
+  font-size: 30px;
+  letter-spacing: 2px;
+}
+
+.topbar.spike-planted .topbar-center {
+  top: 0;
+}
+
+.topbar.spike-planted .topbar-round {
+  line-height: 22px;
+}
+
+.topbar-planted-spike {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  width: 64px;
+  height: 60px;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 0 10px rgba(255, 70, 85, 0.5));
+}
+
+.planted-spike-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.topbar-pips {
+  position: absolute;
+  top: 80px;
+  display: flex;
+  width: 56px;
+  gap: 10px;
+}
+
+.topbar-pips-left {
+  left: 171px;
+  justify-content: flex-end;
+}
+
+.topbar-pips-right {
+  right: 165px;
+  justify-content: flex-start;
+}
+
+.pip {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+  opacity: 0.42;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+
+.pip.won {
+  opacity: 1;
+}
+
+.topbar-spike {
+  position: absolute;
+  top: 116px;
+  left: calc(50% + 9.5px);
+  width: 78px;
+  height: 60px;
+  transform: translateX(-50%);
+}
+
+.topbar-spike.left {
+  left: calc(50% - 9.5px);
+  transform: translateX(-50%) scaleX(-1);
+}
+
+.spike-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.16));
+}

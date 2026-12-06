@@ -71,6 +71,7 @@ interface ConfigBody {
 interface SeriesBody {
   seriesId: string;
   number: number;
+  startingWins: [number, number];
   wins: [number, number];
   decided: boolean;
   maps: Array<{ map: string; winningTeamId: number | null; endedAt: string }>;
@@ -231,7 +232,7 @@ describe("config API", () => {
       headers: { Authorization: `Bearer ${ADMIN_KEY}`, "Content-Type": "text/plain" },
       body: JSON.stringify(production),
     });
-    const tooLarge = await call("PUT", "/groups/group_1/config", { padding: "x".repeat(300_000) });
+    const tooLarge = await call("PUT", "/groups/group_1/config", { padding: "x".repeat(5_000_000) });
 
     assert.equal(notJson.status, 400);
     assert.equal(wrongType.status, 415);
@@ -278,6 +279,7 @@ describe("config API", () => {
       seriesId: "series-group_series",
       number: 1,
       startedAt: null,
+      startingWins: [0, 0],
       wins: [0, 0],
       decided: false,
       maps: [],
@@ -295,6 +297,26 @@ describe("config API", () => {
     assert.equal((await call("DELETE", "/groups/group_series/series")).status, 204);
     assert.equal((await call("DELETE", "/groups/group_series/series")).status, 404);
     assert.equal(store.series("group_series"), null);
+  });
+
+  it("starts a series with seeded wins and validates them", async () => {
+    await call("PUT", "/groups/group_seed/config", { ...production, seriesFormat: "BO3" });
+
+    const response = await call("POST", "/groups/group_seed/series/start", {
+      startingWins: [1, 0],
+    });
+    const body = await bodyOf<SeriesBody>(response);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.startingWins, [1, 0]);
+    assert.deepEqual(body.wins, [1, 0]);
+    assert.equal(body.decided, false);
+    assert.deepEqual(store.series("group_seed")?.startingWins, [1, 0]);
+
+    const decidedSeed = await call("POST", "/groups/group_seed/series/start", {
+      startingWins: [2, 0],
+    });
+    assert.equal(decidedSeed.status, 422);
   });
 
   it("corrects a recorded map winner or draw", async () => {
@@ -582,6 +604,38 @@ describe("config API", () => {
 
     assert.deepEqual(body.production, production);
   });
+
+  it("ends a live Match on demand and rejects a second end", async () => {
+    const claim = registry.claim("group_end", observer);
+    assert.ok(claim.ok);
+    if (!claim.ok) return;
+
+    const ended = await call("POST", "/groups/group_end/end-map");
+    assert.equal(ended.status, 200);
+    assert.deepEqual(await ended.json(), { ended: true });
+    assert.equal(claim.match.state.ended, true);
+
+    const twice = await call("POST", "/groups/group_end/end-map");
+    assert.equal(twice.status, 409);
+  });
+
+  it("returns 404 when ending a group with no live Match", async () => {
+    const response = await call("POST", "/groups/group_missing/end-map");
+    assert.equal(response.status, 404);
+  });
+
+  it("clears a stuck Match without restarting the Server", async () => {
+    const claim = registry.claim("group_stuck", observer);
+    assert.ok(claim.ok);
+    if (!claim.ok) return;
+
+    const cleared = await call("DELETE", "/groups/group_stuck/match");
+    assert.equal(cleared.status, 204);
+    assert.equal(registry.get("group_stuck"), undefined);
+
+    const again = await call("DELETE", "/groups/group_stuck/match");
+    assert.equal(again.status, 404);
+  });
 });
 
 describe("config API rate limit", () => {
@@ -643,5 +697,59 @@ describe("config API rate limit", () => {
     } finally {
       await stop(server);
     }
+  });
+
+});
+
+describe("logo asset API", () => {
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl9sAAAAASUVORK5CYII=",
+    "base64",
+  );
+  let server: Server;
+  let store: GroupStore;
+  let directory: string;
+
+  before(async () => {
+    directory = mkdtempSync(join(tmpdir(), "obvs-admin-"));
+    store = new GroupStore(directory, DEFAULT_PRODUCTION);
+    server = await startAdminServer(
+      { ...config, dataDir: directory },
+      store,
+      ADMIN_KEY,
+      new MatchRegistry(),
+    );
+  });
+
+  after(async () => {
+    await stop(server);
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("uploads and serves a public logo without the admin key", async () => {
+    const uploaded = await request(server, "POST", "/groups/group_asset/assets", {
+      contentType: "image/png",
+      data: png.toString("base64"),
+    });
+    assert.equal(uploaded.status, 201);
+    const body = await uploaded.json() as { path: string };
+    assert.match(body.path, /^\/assets\/group_asset\/[0-9a-f-]{36}\.png$/);
+
+    const served = await fetch(urlOf(server, body.path));
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get("content-type"), "image/png");
+    assert.equal(served.headers.get("cache-control"), "public, max-age=31536000, immutable");
+    assert.deepEqual(Buffer.from(await served.arrayBuffer()), png);
+  });
+
+  it("rejects a mismatched image type and a missing asset", async () => {
+    const mismatch = await request(server, "POST", "/groups/group_asset/assets", {
+      contentType: "image/jpeg",
+      data: png.toString("base64"),
+    });
+    assert.equal(mismatch.status, 422);
+
+    const missing = await fetch(urlOf(server, "/assets/group_asset/00000000-0000-0000-0000-000000000000.png"));
+    assert.equal(missing.status, 404);
   });
 });

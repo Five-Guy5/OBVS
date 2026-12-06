@@ -129,6 +129,17 @@ test('auth key is not written to disk in plain text', async () => {
   assert.equal([...credentialStore.values()][0], SECRET, 'key should be in the credential store');
 });
 
+test('admin key is not written to disk in plain text', async () => {
+  const app = await launchApp();
+  const adminKey = 'ADMIN-KEY-12345';
+  assert.deepEqual(await app.save({ ...valid, adminKey }), { ok: true });
+
+  assert.ok(!allFilesText().includes(adminKey), 'admin key found in a file on disk');
+  const loaded = await app.load();
+  assert.equal(loaded.hasAdminKey, true);
+  assert.ok(!JSON.stringify(loaded).includes(adminKey), 'load must not return the admin key');
+});
+
 test('settings and key survive a restart', async () => {
   const first = await launchApp();
   assert.deepEqual(await first.save(valid), { ok: true });

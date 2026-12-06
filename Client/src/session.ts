@@ -10,6 +10,7 @@ import type {
   RoundPhase,
   Scene,
 } from '@obvs/protocol';
+import { GepAdapter, type GepEvent } from './gep';
 import type { OutboxStore, StoredOutbox } from './outbox';
 import { isLoopbackHost } from './settings';
 
@@ -21,6 +22,9 @@ const RECONNECT_INITIAL_MS = 1_000;
 const RECONNECT_MAX_MS = 10_000;
 const MAX_OUTBOX_EVENTS = 10_000;
 const MAX_OUTBOX_AGE_MS = 10 * 60_000;
+// GEP sends the final match_score just after game_end; keep the socket open so
+// the last round win reaches the Server before match.end records the map.
+const GAME_END_GRACE_MS = 2_000;
 // The logon response has no machine-readable rejection code; the Server's
 // wording is the only signal that the Match cannot be resumed.
 const MATCH_SECRET_REJECTION = 'Match Secret rejected or missing.';
@@ -94,10 +98,13 @@ export class Session {
   #warning: string | null = null;
   #socket: SocketLike | null = null;
   #matchSecret: string | null = null;
+  #freshLogon = false;
+  readonly #gep = new GepAdapter();
   #outbox: IngestEvent[] = [];
   #outboxIds = new Set<string>();
   #sentIds = new Set<string>();
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  #endTimer: ReturnType<typeof setTimeout> | null = null;
   #reconnectAttempt = 0;
   #suppressAuto = false;
   #auto = false;
@@ -115,6 +122,22 @@ export class Session {
 
   get status(): SessionStatus {
     return { state: this.#state, error: this.#error, warning: this.#warning };
+  }
+
+  get roundPhase(): RoundPhase | null {
+    return this.#roundPhase;
+  }
+
+  get roundNumber(): number | null {
+    return this.#roundNumber;
+  }
+
+  get scene(): Scene | null {
+    return this.#lastScene;
+  }
+
+  get spikePlanted(): boolean {
+    return this.#gep.spikePlanted;
   }
 
   setConfig(config: SessionConfig | null): void {
@@ -240,6 +263,20 @@ export class Session {
     return this.#sentIds.has(event.eventId) ? 'sent' : 'queued';
   }
 
+  /**
+   * End the current map from the Client. GEP does not fire match_end in custom
+   * games, so the operator needs a fallback at the final screen.
+   */
+  endMap(): 'sent' | 'none' {
+    if (this.#state !== 'live') return 'none';
+    const event = makeEvent('match.end', { winningTeamId: null });
+    this.#addToOutbox(event);
+    this.#drain();
+    if (!this.#sentIds.has(event.eventId)) return 'none';
+    this.#stop();
+    return 'sent';
+  }
+
   handleInfo(update: GepUpdate): void {
     // Only substitute when `value` is entirely absent; null is a real payload
     // (e.g., match_start, spike_defused/detonated fire with no data).
@@ -274,6 +311,7 @@ export class Session {
     }
 
     this.#ended = false;
+    this.#freshLogon = this.#matchSecret === null;
     this.#sentIds.clear();
     this.#log('info', 'session.connecting', undefined, { groupCode: config.groupCode, reconnecting });
     if (!reconnecting) this.#update('connecting', null);
@@ -329,6 +367,9 @@ export class Session {
       this.#log('info', 'session.live', undefined, { groupCode: config.groupCode });
       this.#update('live', null);
       this.#persist();
+      // A fresh Match with no queued events (for example after a Server restart)
+      // needs the in-memory GEP snapshot; otherwise the outbox already carries it.
+      if (this.#freshLogon && this.#outbox.length === 0) this.#replayGep();
       this.#drain();
     });
 
@@ -419,6 +460,10 @@ export class Session {
       ending = true;
     }
 
+    // Keep the latest parsed data even while disconnected; a fresh logon
+    // replays it, so a Server restart does not leave the overlay blank.
+    const dataEvents = this.#gep.update(kind, feature, key, value);
+
     if (this.#isActive()) {
       this.#relay(makeEvent('gep.raw', {
         feature,
@@ -430,6 +475,7 @@ export class Session {
       if (scene !== null) {
         this.#relay(makeEvent('scene', { scene }, capturedAt));
       }
+      for (const event of dataEvents) this.#relayGepEvent(event, capturedAt);
       if (feature === 'match_info' && (
         (key === 'round_number' && roundNumber !== null) ||
         (key === 'round_phase' && phase !== null)
@@ -438,11 +484,39 @@ export class Session {
       }
       if (ending && !this.#ended) {
         this.#ended = true;
-        this.#relay(makeEvent('match.end', { winningTeamId: null }, capturedAt));
+        this.#endTimer = setTimeout(() => {
+          this.#endTimer = null;
+          this.#finishMatch();
+        }, GAME_END_GRACE_MS);
       }
     }
+  }
 
-    if (ending) this.#stop();
+  /** Send match.end after the grace period and close the session. */
+  #finishMatch(): void {
+    if (!this.#isActive()) return;
+    this.#relay(makeEvent('match.end', { winningTeamId: null }, new Date().toISOString()));
+    this.#stop();
+  }
+
+  #clearEndTimer(): void {
+    if (this.#endTimer === null) return;
+    clearTimeout(this.#endTimer);
+    this.#endTimer = null;
+  }
+
+  #relayGepEvent(event: GepEvent, capturedAt: string): void {
+    this.#relay(makeEvent(event.type, event.payload as never, capturedAt));
+  }
+
+  /** Rebuild the current map on a fresh Server after a restart or reinstall. */
+  #replayGep(): void {
+    const capturedAt = new Date().toISOString();
+    for (const event of this.#gep.replay()) this.#relayGepEvent(event, capturedAt);
+    if (this.#lastScene !== null) {
+      this.#relay(makeEvent('scene', { scene: this.#lastScene }, capturedAt));
+    }
+    this.#emitRound(capturedAt);
   }
 
   #onScene(scene: Scene): void {
@@ -450,6 +524,12 @@ export class Session {
     this.#lastScene = scene;
 
     if (scene === 'main_menu' || scene === 'practice_range') {
+      // A menu transition before the grace timer expires still needs match.end.
+      if (this.#endTimer !== null) {
+        this.#finishMatch();
+        return;
+      }
+      this.#gep.reset();
       this.#suppressAuto = false;
       this.#autoPending = false;
       const wasAuto = this.#auto;
@@ -481,7 +561,8 @@ export class Session {
   #onMatchStart(): void {
     if (this.#state !== 'idle' || this.#suppressAuto) return;
     if (this.#lastScene === 'main_menu' || this.#lastScene === 'practice_range') return;
-    if (this.#matchSecret === null) this.#discardSession();
+    // Keep the agent-select data; only the previous session's outbox is stale.
+    if (this.#matchSecret === null) this.#discardSession(false);
     this.#roundNumber = null;
     this.#roundPhase = null;
     this.#auto = true;
@@ -567,6 +648,7 @@ export class Session {
     });
     this.#log('info', 'session.stopped');
     this.#ended = true;
+    this.#clearEndTimer();
     this.#discardSession();
     this.#suppressAuto = false;
     this.#auto = false;
@@ -586,6 +668,7 @@ export class Session {
     this.#log('warn', 'session.rejected', reason, { eventCount: this.#eventCount });
     this.#clearReconnectTimer();
     const socket = this.#detachSocket();
+    const wasResume = this.#matchSecret !== null;
     this.#autoPending = false;
 
     // While resuming, the Server may still see our half-open socket from
@@ -601,10 +684,20 @@ export class Session {
 
     this.#reconnectAttempt = 0;
 
-    // A rejected resume cannot be retried; the Server's Match is gone or held
-    // by another Observer. An auth-key rejection keeps the log for a manual try.
-    if (reason === MATCH_SECRET_REJECTION) this.#discardSession();
+    // A stored secret belongs to a Server process that no longer exists after a
+    // restart. Discard it and claim a fresh Match instead of making the operator
+    // reconnect by hand; keep the parsed GEP cache so the new Match is populated.
+    if (reason === MATCH_SECRET_REJECTION) {
+      this.#discardSession(false);
+      if (wasResume && this.#config !== null) {
+        this.#update('idle', null);
+        socket?.close();
+        this.#startConnect(false);
+        return;
+      }
+    }
 
+    // An auth-key rejection keeps the log for a manual try.
     this.#update('idle', reason);
     socket?.close();
   }
@@ -625,10 +718,12 @@ export class Session {
     return socket;
   }
 
-  #discardSession(): void {
+  #discardSession(resetGep = true): void {
     this.#clearReconnectTimer();
+    this.#clearEndTimer();
     this.#reconnectAttempt = 0;
     this.#matchSecret = null;
+    if (resetGep) this.#gep.reset();
     this.#outbox.length = 0;
     this.#outboxIds.clear();
     this.#sentIds.clear();

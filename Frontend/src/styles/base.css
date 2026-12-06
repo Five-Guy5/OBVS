@@ -1,0 +1,153 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+img {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+#root {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+}
+
+.page-layer,
+.transition-root,
+.transition-layer,
+.page {
+  position: absolute;
+  inset: 0;
+}
+
+.transition-layer {
+  will-change: opacity;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.state-panel {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 520px;
+  padding: 30px 38px 32px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: rgba(12, 17, 24, 0.92);
+  box-shadow: 0 18px 55px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
+.state-kicker {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 2.2px;
+  color: var(--text-dim);
+}
+
+.state-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 38px;
+  letter-spacing: 1.5px;
+}
+
+.state-detail {
+  max-width: 440px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.state-detail.muted {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.idle-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 1.8px;
+  color: var(--text-dim);
+}
+
+.connection-badge {
+  position: absolute;
+  z-index: 90;
+  left: 50%;
+  top: 192px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  background: rgba(10, 15, 22, 0.9);
+  color: var(--credit-negative);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.connection-badge.visible {
+  opacity: 1;
+}
+
+.connection-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.connection-text {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 1.4px;
+}
+
+.credit-icon {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}

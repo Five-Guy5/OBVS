@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   createServer,
   type IncomingMessage,
@@ -6,7 +8,7 @@ import {
   type ServerResponse,
 } from "node:http";
 
-import type { CapabilityAdvertisement, TeamId } from "@obvs/protocol";
+import { PROTOCOL_VERSION, type CapabilityAdvertisement, type TeamId } from "@obvs/protocol";
 
 import type { Broadcaster } from "./broadcast.js";
 import { DEFAULT_ADMIN_PORT, type ServerConfig } from "./config.js";
@@ -20,21 +22,36 @@ import {
   type ProductionParseResult,
 } from "./production.js";
 import type { MatchRegistry } from "./registry.js";
-import { editMapWinner, removeMapResult, seriesIdOf, seriesState } from "./series.js";
+import {
+  editMapWinner,
+  removeMapResult,
+  seriesIdOf,
+  seriesState,
+  winsNeeded,
+} from "./series.js";
 import { buildStatus } from "./status.js";
 import { StoreFullError, type GroupStore } from "./store.js";
 
-const MAX_BODY_BYTES = 256 * 1024;
+const MAX_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const HEADERS_TIMEOUT_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const GROUP_ROUTE =
-  /^\/groups\/([^/]+)\/(config|config\/export|config\/import|series|series\/reset|client-logs)$/;
+  /^\/groups\/([^/]+)\/(config|config\/export|config\/import|series|series\/reset|series\/start|client-logs|assets|end-map|match)$/;
 const SERIES_MAP_ROUTE = /^\/groups\/([^/]+)\/series\/maps\/([1-9]\d*)$/;
+const ASSET_ROUTE =
+  /^\/assets\/([A-Za-z0-9_-]{1,64})\/([0-9a-f-]{36}\.(?:png|jpe?g|webp))$/i;
+const LOGO_TYPES = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+} as const;
 const LOG_LEVELS: ReadonlySet<LogLevel> = new Set(["info", "warn", "error"]);
 
 interface Reply {
   status: number;
   body?: unknown;
+  binary?: Buffer;
   text?: string;
   headers?: OutgoingHttpHeaders;
 }
@@ -106,6 +123,17 @@ async function handleRequest(
   const ip = request.socket.remoteAddress ?? "unknown";
   const method = request.method ?? "GET";
   const path = pathOf(request);
+
+  // Uploaded team logos are public read-only assets: an OBS image request has
+  // no admin key and must not be charged against the config API's auth limit.
+  const assetMatch = ASSET_ROUTE.exec(path);
+  if (method === "GET" && assetMatch !== null) {
+    const reply = assetReply(store, assetMatch[1]!, assetMatch[2]!);
+    send(response, reply);
+    console.log(`[admin] asset ${ip} ${path} status=${reply.status}`);
+    return;
+  }
+
   const auth = authenticate(request, adminKey);
   const { origin } = request.headers;
   const originAllowed = origin === undefined || allowedOrigins.includes(origin);
@@ -297,6 +325,50 @@ async function route(
       allowMethods(method, ["POST"]);
       return saveConfig(store, groupCode, parseProductionExport(await readJson(request)));
 
+    case "assets": {
+      allowMethods(method, ["POST"]);
+      const upload = parseLogoUpload(await readJson(request));
+      let name: string;
+      try {
+        name = store.saveAsset(groupCode, upload.extension, upload.bytes);
+      } catch {
+        throw new HttpError(503, "Logo uploads need a writable server data directory.");
+      }
+      return {
+        status: 201,
+        body: { path: `/assets/${groupCode}/${name}` },
+      };
+    }
+
+    case "end-map": {
+      allowMethods(method, ["POST"]);
+      const match = registry.get(groupCode);
+      if (match === undefined) {
+        throw new HttpError(404, "No live Match for this group code.");
+      }
+      if (match.state.ended) {
+        throw new HttpError(409, "This Match has already ended.");
+      }
+      match.append({
+        protocolVersion: PROTOCOL_VERSION,
+        eventId: randomUUID(),
+        type: "match.end",
+        capturedAt: new Date().toISOString(),
+        payload: { winningTeamId: null },
+      });
+      return { status: 200, body: { ended: true } };
+    }
+
+    case "match": {
+      allowMethods(method, ["DELETE"]);
+      const match = registry.get(groupCode);
+      if (match === undefined) {
+        throw new HttpError(404, "No live Match for this group code.");
+      }
+      registry.remove(match);
+      return { status: 204 };
+    }
+
     case "client-logs": {
       allowMethods(method, ["GET"]);
       const clientLog = observability.clientLog(groupCode);
@@ -337,11 +409,42 @@ async function route(
 
       return { status: 204 };
 
+    case "series/start": {
+      allowMethods(method, ["POST"]);
+      const seriesFormat = store.production(groupCode).seriesFormat;
+      const startingWins = parseStartingWins(await readJson(request), winsNeeded(seriesFormat));
+      store.resetSeries(groupCode, new Date().toISOString(), startingWins);
+      return { status: 200, body: seriesView(store, groupCode) };
+    }
+
     default:
       allowMethods(method, ["POST"]);
       store.resetSeries(groupCode);
       return { status: 200, body: seriesView(store, groupCode) };
   }
+}
+
+function parseStartingWins(body: unknown, needed: number): [number, number] {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new HttpError(422, "Send a JSON object with startingWins.");
+  }
+
+  const { startingWins } = body as Record<string, unknown>;
+
+  if (
+    !Array.isArray(startingWins) ||
+    startingWins.length !== 2 ||
+    !startingWins.every(
+      (wins) => Number.isInteger(wins) && (wins as number) >= 0 && (wins as number) < needed,
+    )
+  ) {
+    throw new HttpError(
+      422,
+      `startingWins must contain two whole numbers from 0 to ${needed - 1}.`,
+    );
+  }
+
+  return [startingWins[0] as number, startingWins[1] as number];
 }
 
 function parseWinningTeamId(body: unknown): TeamId | null {
@@ -388,7 +491,15 @@ function seriesView(store: GroupStore, groupCode: string) {
   const seriesFormat = store.production(groupCode).seriesFormat;
   const maps = series?.maps ?? [];
   const seriesId = seriesIdOf(groupCode, series);
-  const { wins, decided } = seriesState(seriesId, maps, seriesFormat, null);
+  const startingWins = series?.startingWins ?? [0, 0];
+  const { wins, decided } = seriesState(
+    seriesId,
+    maps,
+    seriesFormat,
+    null,
+    [],
+    startingWins,
+  );
 
   return {
     groupCode,
@@ -396,6 +507,7 @@ function seriesView(store: GroupStore, groupCode: string) {
     seriesId,
     number: series?.number ?? 1,
     startedAt: series?.startedAt ?? null,
+    startingWins,
     wins,
     decided,
     maps: maps.map(({ map, winningTeamId, endedAt }) => ({ map, winningTeamId, endedAt })),
@@ -466,6 +578,80 @@ function authenticate(request: IncomingMessage, adminKey: string): "ok" | "missi
     : "wrong";
 }
 
+function assetReply(store: GroupStore, groupCode: string, name: string): Reply {
+  const file = store.assetFile(groupCode, name);
+  if (file === null) {
+    return { status: 404, body: { error: "No such asset." } };
+  }
+
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(file);
+  } catch {
+    return { status: 404, body: { error: "No such asset." } };
+  }
+
+  const extension = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  const contentType = extension === "png"
+    ? "image/png"
+    : extension === "webp" ? "image/webp" : "image/jpeg";
+
+  return {
+    status: 200,
+    binary: bytes,
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  };
+}
+
+function parseLogoUpload(input: unknown): {
+  extension: "png" | "jpg" | "webp";
+  bytes: Buffer;
+} {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    throw new HttpError(422, "Send a JSON object with contentType and data.");
+  }
+
+  const values = input as Record<string, unknown>;
+  const extension = typeof values.contentType === "string"
+    ? LOGO_TYPES[values.contentType as keyof typeof LOGO_TYPES]
+    : undefined;
+  if (extension === undefined) {
+    throw new HttpError(422, "contentType must be image/png, image/jpeg, or image/webp.");
+  }
+  if (typeof values.data !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(values.data)) {
+    throw new HttpError(422, "data must be base64-encoded image bytes.");
+  }
+
+  const bytes = Buffer.from(values.data, "base64");
+  if (bytes.length === 0) {
+    throw new HttpError(422, "The logo image is empty.");
+  }
+  if (bytes.length > MAX_LOGO_BYTES) {
+    throw new HttpError(413, "The logo must be at most 2 MB.");
+  }
+  if (!matchesImageType(bytes, extension)) {
+    throw new HttpError(422, "The image bytes do not match the declared content type.");
+  }
+
+  return { extension, bytes };
+}
+
+function matchesImageType(bytes: Buffer, extension: "png" | "jpg" | "webp"): boolean {
+  if (extension === "png") {
+    return bytes.length >= 8 &&
+      bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  }
+  if (extension === "jpg") {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  return bytes.length >= 12 &&
+    bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+    bytes.subarray(8, 12).toString("ascii") === "WEBP";
+}
+
 async function readJson(request: IncomingMessage): Promise<unknown> {
   if (!/^application\/json\b/i.test(request.headers["content-type"] ?? "")) {
     throw new HttpError(415, "Send the body as application/json.");
@@ -516,6 +702,11 @@ function send(response: ServerResponse, reply: Reply): void {
 
   if (reply.text !== undefined) {
     response.writeHead(reply.status, headers).end(reply.text);
+    return;
+  }
+
+  if (reply.binary !== undefined) {
+    response.writeHead(reply.status, headers).end(reply.binary);
     return;
   }
 
