@@ -16,8 +16,9 @@ export function renderTopbar(snapshot: BroadcastSnapshot, store: SnapshotStore, 
   const agentSelect = isAgentSelect(snapshot);
   const customTimer = snapshot.display?.customTimer ?? false;
   const final = snapshot.match?.round.phase === "game_end";
+  const roundEnded = snapshot.match?.round.phase === "end";
   const status = snapshot.match?.spike?.status;
-  const planted = !agentSelect && !final &&
+  const planted = !agentSelect && !final && !roundEnded &&
     (status === "planted" || status === "defused" || status === "detonated");
   const riotTimer = !agentSelect && !customTimer && !final && !planted;
   const root = div(`topbar${riotTimer ? " use-riot-timer" : ""}${planted ? " spike-planted" : ""}`);

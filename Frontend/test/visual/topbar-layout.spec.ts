@@ -63,7 +63,7 @@ test.describe("topbar layout", () => {
     expect(metrics.maskPosition).toContain("22px");
     expect(metrics.maskComposite).toContain("exclude");
     expect(metrics.background).toContain("linear-gradient");
-    expect(metrics.background).toContain("rgb(14, 25, 34)");
+    expect(metrics.background).toContain("rgb(12, 21, 30)");
   });
 
   test("custom timer mode fills the gap and shows the overlay timer", async ({ page }) => {
@@ -119,6 +119,15 @@ test.describe("topbar layout", () => {
     expect(metrics.iconHeight).toBe(60);
     expect(metrics.imageLoaded).toBe(true);
     expect(metrics.round).toBe("ROUND 19");
+  });
+
+  test("restores the timer window as soon as the round ends", async ({ page }) => {
+    await openLive(page, "/live?fixture=planted-end");
+    await expect(page.locator(".topbar.spike-planted")).toHaveCount(0);
+    await expect(page.locator(".topbar.use-riot-timer")).toHaveCount(1);
+    await expect(page.locator(".topbar-planted-spike")).toHaveCount(0);
+    await expect(page.locator(".topbar-spike")).toHaveCount(1);
+    await expect(page.locator(".topbar-round")).toHaveText("ROUND 19");
   });
 
   test("keeps the round label until the next buy phase", async ({ page }) => {

@@ -249,6 +249,14 @@ export const plantedFixture: BroadcastSnapshot = {
   },
 };
 
+export const plantedEndFixture: BroadcastSnapshot = {
+  ...plantedFixture,
+  match: {
+    ...plantedFixture.match!,
+    round: { ...plantedFixture.match!.round, phase: "end" },
+  },
+};
+
 export const roundEndFixture: BroadcastSnapshot = {
   ...liveFixture,
   match: {
