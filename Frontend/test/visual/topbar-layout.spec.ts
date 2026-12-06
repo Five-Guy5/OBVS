@@ -38,6 +38,7 @@ test.describe("topbar layout", () => {
       return {
         topbar: box(".topbar"),
         bg: box(".topbar-bg"),
+        team: box(".topbar-team-left"),
         round: box(".topbar-round"),
         roundText: round.textContent,
         timerCount: document.querySelectorAll(".topbar-timer").length,
@@ -52,6 +53,7 @@ test.describe("topbar layout", () => {
 
     expect(metrics.topbar).toMatchObject({ x: 534, y: 0, width: 853 });
     expect(metrics.bg).toMatchObject({ x: 534, y: 0, width: 853, height: 100 });
+    expect(metrics.team).toMatchObject({ x: 572, y: -1, width: 300, height: 70 });
     expect(metrics.roundText).toBe("ROUND 6");
     expect(metrics.round.y).toBeLessThanOrEqual(2);
     expect(metrics.round.bottom).toBeLessThanOrEqual(22);

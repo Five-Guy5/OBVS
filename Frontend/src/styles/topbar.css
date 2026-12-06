@@ -68,7 +68,8 @@
 
 .topbar-team {
   position: absolute;
-  top: 4px;
+  /* The topbar mask moved up 5px; keep the identity content on the same edge. */
+  top: -1px;
   display: flex;
   align-items: center;
   gap: 10px;
