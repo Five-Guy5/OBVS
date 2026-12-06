@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http";
+import { join } from "node:path";
 
 import type { ClientLogUpload, LogonRequest, LogonResponse } from "@obvs/protocol";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
@@ -8,6 +9,7 @@ import {
   DEFAULT_MAX_PAYLOAD_BYTES,
   type ServerConfig,
 } from "./config.js";
+import { GepCapture } from "./gep-capture.js";
 import { startHeartbeat, trackLiveness } from "./heartbeat.js";
 import { constantTimeEqual, isAuthorized, parseLogonRequest } from "./logon.js";
 import { parseIngestEvent, type AppendResult, type Match } from "./match.js";
@@ -71,6 +73,13 @@ export function startIngestServer(
     });
     const limiter = new LogonLimiter();
     observability.addSecret(config.authKey, true);
+    const capture = config.gepCapture
+      ? new GepCapture({
+          directory: config.gepCaptureDir ?? join(config.dataDir ?? "data", "gep-captures"),
+          maxBytes: config.gepCaptureMaxBytes,
+          log: (message) => console.log(message),
+        })
+      : null;
 
     server.once("error", reject);
     server.once("listening", () => {
@@ -82,7 +91,7 @@ export function startIngestServer(
     });
     server.on("connection", (socket, request) => {
       trackLiveness(socket);
-      handleConnection(socket, request, config, registry, limiter, observability);
+      handleConnection(socket, request, config, registry, limiter, observability, capture);
     });
 
     startHeartbeat(server);
@@ -98,7 +107,10 @@ export function startIngestServer(
     }, SWEEP_INTERVAL_MS);
     sweeper.unref();
 
-    server.on("close", () => clearInterval(sweeper));
+    server.on("close", () => {
+      clearInterval(sweeper);
+      void capture?.close();
+    });
   });
 }
 
@@ -110,6 +122,7 @@ export function handleConnection(
   registry: MatchRegistry,
   limiter: LogonLimiter,
   observability = new Observability(),
+  capture: GepCapture | null = null,
 ): void {
   let match: Match | null = null;
   const ip = request.socket.remoteAddress ?? "unknown";
@@ -247,6 +260,7 @@ export function handleConnection(
     if (result === "appended") {
       observability.ingestReceived(match.groupCode, receivedAt);
       observability.recordEvent(match.groupCode, parsed.event.type);
+      capture?.write(match.groupCode, parsed.event);
     }
 
     console.log(`[ingest] event ${match.groupCode} ${parsed.event.type} ${parsed.event.eventId} (${result})`);

@@ -76,6 +76,24 @@ Fixture URLs are development-only: production builds ignore `?fixture` and requi
 
 Add `&flip=1` to any fixture URL to preview the opposite columns.
 
+## 2b. Raw GEP capture during a live run
+
+Enable the optional capture before starting the Server:
+
+```powershell
+$env:OBVS_GEP_CAPTURE = '1'
+$env:OBVS_GEP_CAPTURE_MAX_MB = '1024' # optional; default 512
+# $env:OBVS_GEP_CAPTURE_DIR = 'C:\obvs-captures' # optional
+npm run dev -w @obvs/server
+```
+
+The Server writes one JSONL file per group code per Server run under
+`<OBVS_DATA_DIR>\gep-captures` (default `data\gep-captures`). It prints
+`[capture] writing ...` when the first event arrives and a summary on shutdown.
+Each line is an accepted ingest event; filter `type -eq 'gep.raw'` for the raw
+GEP stream. The size cap closes the file instead of filling the disk. Captures
+contain player names and PUUIDs; do not publish them unredacted.
+
 ## 3. OBS browser source checks
 
 Add each route as a separate OBS Browser Source at 1920x1080:

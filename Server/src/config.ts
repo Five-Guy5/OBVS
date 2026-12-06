@@ -1,5 +1,7 @@
 import type { CapabilityAdvertisement, ProductionConfig } from "@obvs/protocol";
 
+import { DEFAULT_GEP_CAPTURE_MAX_BYTES } from "./gep-capture.js";
+
 export interface ServerConfig {
   port: number;
   /** Null runs open ingest (S.2.1). */
@@ -27,6 +29,12 @@ export interface ServerConfig {
   adminKey?: string | null;
   /** Browser origins allowed to call the config API, such as the admin page's own. */
   adminOrigins?: string[];
+  /** Opt-in JSONL copy of accepted ingest events for live-test analysis. */
+  gepCapture?: boolean;
+  /** Capture directory; defaults to <dataDir>/gep-captures. */
+  gepCaptureDir?: string | null;
+  /** Stop a capture file once it reaches this many bytes. */
+  gepCaptureMaxBytes?: number;
 }
 
 /** GEP is the base source; CV stays off until the CV pipeline lands (ADR-0008). */
@@ -129,6 +137,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     }
   }
 
+  const gepCapture = /^(1|true|yes)$/i.test(env.OBVS_GEP_CAPTURE?.trim() ?? "");
+  const gepCaptureMaxMb = env.OBVS_GEP_CAPTURE_MAX_MB === undefined
+    ? DEFAULT_GEP_CAPTURE_MAX_BYTES / (1024 * 1024)
+    : Number(env.OBVS_GEP_CAPTURE_MAX_MB);
+  if (!Number.isInteger(gepCaptureMaxMb) || gepCaptureMaxMb <= 0) {
+    throw new Error("OBVS_GEP_CAPTURE_MAX_MB must be a positive integer.");
+  }
+  const gepCaptureDir = env.OBVS_GEP_CAPTURE_DIR?.trim() || null;
+
   return {
     host: env.OBVS_HOST?.trim() || "127.0.0.1",
     port,
@@ -144,6 +161,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     adminPort,
     adminKey,
     adminOrigins,
+    gepCapture,
+    gepCaptureDir,
+    gepCaptureMaxBytes: gepCaptureMaxMb * 1024 * 1024,
   };
 }
 
