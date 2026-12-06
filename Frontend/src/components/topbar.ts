@@ -8,6 +8,7 @@ import { teamMark } from "./team-mark.js";
 import type { SnapshotStore } from "../data/store.js";
 
 const SPIKE_ICON = "/assets/icons/spike-attack.png";
+const PLANTED_SPIKE_ICON = "/assets/icons/spike-planted.png";
 const WIN_PIP = "/assets/icons/map-win.png";
 const EMPTY_PIP = "/assets/icons/map-undecided.png";
 
@@ -15,8 +16,11 @@ export function renderTopbar(snapshot: BroadcastSnapshot, store: SnapshotStore, 
   const agentSelect = isAgentSelect(snapshot);
   const customTimer = snapshot.display?.customTimer ?? false;
   const final = snapshot.match?.round.phase === "game_end";
-  const riotTimer = !agentSelect && !customTimer && !final;
-  const root = div(`topbar${riotTimer ? " use-riot-timer" : ""}`);
+  const status = snapshot.match?.spike?.status;
+  const planted = !agentSelect && !final &&
+    (status === "planted" || status === "defused" || status === "detonated");
+  const riotTimer = !agentSelect && !customTimer && !final && !planted;
+  const root = div(`topbar${riotTimer ? " use-riot-timer" : ""}${planted ? " spike-planted" : ""}`);
   const match = snapshot.match;
 
   if (match === null) {
@@ -43,7 +47,11 @@ export function renderTopbar(snapshot: BroadcastSnapshot, store: SnapshotStore, 
     ),
   );
 
-  if (!final && (agentSelect || customTimer)) {
+  if (planted) {
+    const icon = div("topbar-planted-spike");
+    icon.append(img(PLANTED_SPIKE_ICON, "planted-spike-icon", "Spike planted"));
+    center.append(icon);
+  } else if (!final && (agentSelect || customTimer)) {
     const timer = span("topbar-timer", formatTimer(topbarTimer(snapshot, store.receivedAt, now, store.stale)));
     timer.dataset.timer = "topbar";
     center.append(timer);
@@ -53,7 +61,7 @@ export function renderTopbar(snapshot: BroadcastSnapshot, store: SnapshotStore, 
   root.append(pips(snapshot, ordered.left, "topbar-pips topbar-pips-left", "left"));
   root.append(pips(snapshot, ordered.right, "topbar-pips topbar-pips-right", "right"));
 
-  if (!agentSelect && match.round.phase !== "game_end") {
+  if (!agentSelect && match.round.phase !== "game_end" && !planted) {
     const spike = div(`topbar-spike${leftAttacker ? " left" : ""}`);
     spike.append(img(SPIKE_ICON, "spike-icon", "Attacking side"));
     root.append(spike);

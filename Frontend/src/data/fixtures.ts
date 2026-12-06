@@ -114,7 +114,7 @@ export const liveFixture: BroadcastSnapshot = base({
       roundStartsAt: "2026-12-04T19:59:50.000Z",
       buyStartsAt: null,
     },
-    spike: { status: "planted", site: "A" },
+    spike: null,
     thresholds: { switchAfterRound: 12, overtimeFromRound: 25 },
     pause: null,
     timeoutsUsed: [1, 0],
@@ -230,10 +230,39 @@ export const finalFixture: BroadcastSnapshot = {
   series: { ...liveFixture.series, wins: [2, 1], decided: true },
   match: {
     ...liveFixture.match!,
+    displayRound: 18,
     round: { ...liveFixture.match!.round, number: 18, phase: "game_end" },
     teams: [
       { ...liveFixture.match!.teams[0], roundsWon: 13 },
       { ...liveFixture.match!.teams[1], roundsWon: 5 },
     ],
+  },
+};
+
+export const plantedFixture: BroadcastSnapshot = {
+  ...liveFixture,
+  match: {
+    ...liveFixture.match!,
+    displayRound: 19,
+    round: { ...liveFixture.match!.round, number: 19, phase: "combat" },
+    spike: { status: "planted", site: "A" },
+  },
+};
+
+export const roundEndFixture: BroadcastSnapshot = {
+  ...liveFixture,
+  match: {
+    ...liveFixture.match!,
+    displayRound: 6,
+    round: { ...liveFixture.match!.round, number: 7, phase: "end" },
+  },
+};
+
+export const roundBuyFixture: BroadcastSnapshot = {
+  ...liveFixture,
+  match: {
+    ...liveFixture.match!,
+    displayRound: 7,
+    round: { ...liveFixture.match!.round, number: 7, phase: "shopping" },
   },
 };

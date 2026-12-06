@@ -99,6 +99,24 @@ describe("applyEvent round tracking", () => {
     assert.deepEqual(state.roundsWon, [1, 1]);
   });
 
+  it("holds the displayed round until the next buy phase", () => {
+    let state = applyEvent(
+      initialMatchState(),
+      event("r1", "round", "2026-01-01T00:00:01Z", { number: 1, phase: "shopping" }),
+    );
+    assert.equal(state.displayRound, 1);
+
+    state = applyEvent(state, event("r2", "round", "2026-01-01T00:00:10Z", { number: 1, phase: "end" }));
+    assert.equal(state.displayRound, 1);
+
+    // GEP may already report the next number during the post-round screen.
+    state = applyEvent(state, event("r3", "round", "2026-01-01T00:00:12Z", { number: 2, phase: "end" }));
+    assert.equal(state.displayRound, 1);
+
+    state = applyEvent(state, event("r4", "round", "2026-01-01T00:00:20Z", { number: 2, phase: "shopping" }));
+    assert.equal(state.displayRound, 2);
+  });
+
   it("does not invent history when the score jumps", () => {
     const state = replay([
       event("c1", "score", "2026-01-01T00:00:01Z", { rounds: [5, 3] }),

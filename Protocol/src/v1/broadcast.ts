@@ -129,6 +129,8 @@ export interface MatchSnapshot {
   scene?: Scene | null;
   /** When the current scene began; anchors the agent-select countdown. */
   sceneStartedAt?: string | null;
+  /** Last round number seen at a buy phase; the label must not advance earlier. */
+  displayRound?: number;
   round: RoundSnapshot;
   spike: SpikeState | null;
   thresholds: MatchThresholds;

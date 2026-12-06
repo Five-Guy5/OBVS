@@ -178,10 +178,7 @@ export function displayRoundLabel(snapshot: BroadcastSnapshot): string {
     return "FINAL";
   }
 
-  if (round.phase === "end") {
-    return `ROUND ${round.number + 1}`;
-  }
-
-  return `ROUND ${round.number}`;
+  // displayRound advances at the buy phase, not at the round-win screen.
+  return `ROUND ${snapshot.match.displayRound ?? round.number}`;
 }
 

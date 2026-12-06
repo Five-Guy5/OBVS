@@ -88,6 +88,7 @@ function buildMatch(
     gameMode: state.gameMode,
     scene: state.scene,
     sceneStartedAt: state.sceneStartedAt,
+    displayRound: state.displayRound,
     round: buildRound(state),
     spike: state.spike === null ? null : { ...state.spike },
     thresholds,

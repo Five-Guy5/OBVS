@@ -124,6 +124,22 @@ export class Session {
     return { state: this.#state, error: this.#error, warning: this.#warning };
   }
 
+  get roundPhase(): RoundPhase | null {
+    return this.#roundPhase;
+  }
+
+  get roundNumber(): number | null {
+    return this.#roundNumber;
+  }
+
+  get scene(): Scene | null {
+    return this.#lastScene;
+  }
+
+  get spikePlanted(): boolean {
+    return this.#gep.spikePlanted;
+  }
+
   setConfig(config: SessionConfig | null): void {
     const previous = this.#config;
     this.#config = config;

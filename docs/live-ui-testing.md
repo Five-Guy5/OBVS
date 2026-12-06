@@ -115,7 +115,8 @@ For a remote server, append `&server=ws://SERVER:3001`. Use `wss://` when the pa
 Check:
 
 1. Transparent background, no scrollbars, no browser chrome.
-2. `/live`: topbar sits flush at `y=0`, leaves a transparent `170×50` window for Riot's timer, keeps `ROUND X` above that window, and shows 1, 2, or 3 series pips per team for BO1/BO3/BO5. Five cards on each side; dead cards use the full-size grayscale portrait cropped at the 56px line, with no `DEAD` text label; missing agent/weapon/armor/credits/KDA/ult render as designed placeholders, never `null`/`NaN` or broken images. Set `OBVS_USE_CUSTOM_TIMER=1` to fill the window and draw the overlay timer instead.
+2. `/live`: topbar sits flush at `y=0`, leaves a transparent `124×40` window at `y=22..62` for Riot's timer, keeps `ROUND X` above that window, and shows 1, 2, or 3 series pips per team for BO1/BO3/BO5. The center base color is `#0e1922`. Five cards on each side; dead cards use the full-size grayscale portrait cropped at the 56px line, with no `DEAD` text label; missing agent/weapon/armor/credits/KDA/ult render as designed placeholders, never `null`/`NaN` or broken images. Set `OBVS_USE_CUSTOM_TIMER=1` to fill the window and draw the overlay timer instead. The round label advances only when `shopping` begins.
+2b. Spike planted: the timer window becomes solid topbar color, the white attack spike/arrow below the bar disappears, and a red `#ff4655` spike icon appears in the timer space. It stays through the round-end screen and clears at the next buy phase. The Client samples the game's timer text with `desktopCapturer`; the observer should be borderless/windowed. The sampler follows the Valorant window, so a secondary monitor or a different game resolution is supported; only one monitor contains the game. Automatic detection is enabled unless `OBVS_SPIKE_DETECTION=0`.
 3. `/leaderboard`: five economy rows per side; net buy spend (sells refund), credits, weapon, armor, KDA, and the segmented ult ring; missing player uses `PLAYER`, `—`, and `?`. The leaderboard starts when `round_phase=shopping` begins, not at the round-win screen.
 4. `/timeout`: tactical timeout shows `TIMEOUT`, the countdown, the round total, and the calling team's remaining dots. On the first timeout both orbs show and the innermost pulses; on the second one orb pulses; the pulse is 2s. Pressing the same team's timeout hotkey again ends the timeout early. A tech pause shows only `TECH PAUSE` with no timeout dots. No active pause shows `TIMEOUT` and `--:--`.
 5. `/agent-select`: ten `177×410` cards in two five-card groups with a centre gap and a bottom screen gap; role badges use the supplied white circular class symbols, right-team labels align right, and card art is not mirrored between sides. Locked cards are full colour; unlocked/no-pick cards are grayscale/undecided. The topbar keeps `AGENT SELECT` with an `1:20` (80s) countdown anchored to the scene start; agent-lock updates must not restart it.
@@ -178,14 +179,19 @@ Run one complete BO3 with ten players and record the result:
    GEP itself provides no pause signal, so the hotkey is required. The first timeout shows both
    orbs with the innermost pulsing; the second shows one. Pressing the same team's hotkey again
    ends the timeout early.
-5. End of map: `round_phase=game_end` waits two seconds for the final score (for example,
+5. Spike plant: when the Riot timer text disappears during combat, the Client should send
+   `spike_planted` after about one second. Confirm the topbar fills the timer window, hides the
+   white attack indicator, and shows the red spike; the red icon remains through the round-end
+   screen and clears at the next buy. Repeat with the game on a secondary monitor and at a
+   different resolution; the sampler follows the Valorant window and scales the timer area.
+6. End of map: `round_phase=game_end` waits two seconds for the final score (for example,
    `13-5`), then records the map. If it does not, press the End map hotkey or use
    `POST /groups/<code>/end-map`. Confirm the Series shows the map winner and the next map starts
    with a fresh Match.
-6. After map 2 or 3, confirm the Series wins, `decided` state, and 1/2/3 topbar pips for
+7. After map 2 or 3, confirm the Series wins, `decided` state, and 1/2/3 topbar pips for
    BO1/BO3/BO5. If the automatic `game_end` stop is missed, press End map while the final score
    is still visible.
-7. Restart the Server mid-match. The Client should recover without restarting: it retries a
+8. Restart the Server mid-match. The Client should recover without restarting: it retries a
    stale secret, or use **Clear stuck match** if an old Client still holds the group code.
 
 ## 5. Title-safe and exclusion rectangles

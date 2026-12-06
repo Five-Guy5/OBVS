@@ -145,10 +145,20 @@ describe("view selectors", () => {
     assert.equal(displayRoundLabel(buying), "ROUND 6");
     const end = clone(leaderboardFixture, (snapshot) => {
       if (snapshot.match) {
+        snapshot.match.displayRound = 6;
+        snapshot.match.round.number = 7;
         snapshot.match.round.phase = "end";
       }
     });
-    assert.equal(displayRoundLabel(end), "ROUND 7");
+    assert.equal(displayRoundLabel(end), "ROUND 6");
+
+    const nextBuy = clone(end, (snapshot) => {
+      if (snapshot.match) {
+        snapshot.match.displayRound = 7;
+        snapshot.match.round.phase = "shopping";
+      }
+    });
+    assert.equal(displayRoundLabel(nextBuy), "ROUND 7");
   });
 });
 

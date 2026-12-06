@@ -59,10 +59,11 @@ test.describe("topbar layout", () => {
     expect(metrics.riotClass).toBe(true);
     expect(metrics.maskImage).toContain("top-hud-mask.png");
     expect(metrics.maskImage).toContain("linear-gradient");
-    expect(metrics.maskSize).toContain("170px 50px");
+    expect(metrics.maskSize).toContain("124px 40px");
     expect(metrics.maskPosition).toContain("22px");
     expect(metrics.maskComposite).toContain("exclude");
     expect(metrics.background).toContain("linear-gradient");
+    expect(metrics.background).toContain("rgb(14, 25, 34)");
   });
 
   test("custom timer mode fills the gap and shows the overlay timer", async ({ page }) => {
@@ -83,7 +84,49 @@ test.describe("topbar layout", () => {
     expect(metrics.riotClass).toBe(false);
     expect(metrics.timerText).toMatch(/^\d:\d{2}$/);
     expect(metrics.timerFont).toBe("46px");
-    expect(metrics.maskSize).not.toContain("170px 50px");
+    expect(metrics.maskSize).not.toContain("124px 40px");
+  });
+
+  test("replaces the timer with a red spike and hides the attack indicator", async ({ page }) => {
+    await openLive(page, "/live?fixture=planted");
+
+    const metrics = await page.evaluate(() => {
+      const topbar = document.querySelector<HTMLElement>(".topbar")!;
+      const icon = document.querySelector<HTMLElement>(".topbar-planted-spike")!;
+      const image = icon.querySelector<HTMLImageElement>(".planted-spike-icon")!;
+      const rect = icon.getBoundingClientRect();
+      return {
+        plantedClass: topbar.classList.contains("spike-planted"),
+        riotClass: topbar.classList.contains("use-riot-timer"),
+        whiteSpikeCount: document.querySelectorAll(".topbar-spike").length,
+        plantedIconCount: document.querySelectorAll(".topbar-planted-spike").length,
+        iconX: Math.round(rect.x + rect.width / 2),
+        iconY: Math.round(rect.y),
+        iconWidth: Math.round(rect.width),
+        iconHeight: Math.round(rect.height),
+        imageLoaded: image.complete && image.naturalWidth > 0,
+        round: document.querySelector(".topbar-round")?.textContent,
+      };
+    });
+
+    expect(metrics.plantedClass).toBe(true);
+    expect(metrics.riotClass).toBe(false);
+    expect(metrics.whiteSpikeCount).toBe(0);
+    expect(metrics.plantedIconCount).toBe(1);
+    expect(metrics.iconX).toBe(960);
+    expect(metrics.iconY).toBe(22);
+    expect(metrics.iconWidth).toBe(64);
+    expect(metrics.iconHeight).toBe(60);
+    expect(metrics.imageLoaded).toBe(true);
+    expect(metrics.round).toBe("ROUND 19");
+  });
+
+  test("keeps the round label until the next buy phase", async ({ page }) => {
+    await openLive(page, "/live?fixture=round-end");
+    await expect(page.locator(".topbar-round")).toHaveText("ROUND 6");
+
+    await openLive(page, "/live?fixture=round-buy");
+    await expect(page.locator(".topbar-round")).toHaveText("ROUND 7");
   });
 
   test("series pips show 1, 2, or 3 innermost diamonds per team", async ({ page }) => {

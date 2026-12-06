@@ -103,6 +103,15 @@ export const PAGE_CASES: PageCase[] = [
     references: LIVE_REFERENCES,
   },
   {
+    id: "live-planted",
+    title: "Live, spike planted",
+    path: "/live?fixture=planted",
+    ready: ".live-page",
+    counts: { ".topbar-planted-spike": 1, ".topbar-spike": 0 },
+    texts: [{ selector: ".topbar-round", contains: "ROUND 19" }],
+    references: LIVE_REFERENCES,
+  },
+  {
     id: "leaderboard",
     title: "Leaderboard",
     path: "/leaderboard?fixture=leaderboard",

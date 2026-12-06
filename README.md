@@ -31,8 +31,14 @@ Copy-Item .env.example .env
 ```
 
 `OBVS_USE_CUSTOM_TIMER=1` draws the overlay timer in the score bar. By default the bar
-leaves a transparent window for Riot's built-in timer. `OBVS_GEP_CAPTURE=1` writes the
-accepted ingest stream, including raw GEP updates, to `gep-captures/`.
+leaves a small transparent window for Riot's built-in timer. `OBVS_GEP_CAPTURE=1` writes
+the accepted ingest stream, including raw GEP updates, to `gep-captures/`.
+
+The Client can detect a planted spike by sampling the timer text from the Valorant window
+with Electron's standard screen-capture API (`desktopCapturer`); it does not inject into
+the game or read game memory. Run the observer borderless/windowed, with the game on one
+monitor; the sampler follows the Valorant window, scales with the game resolution, and
+falls back to the window's monitor. Set `OBVS_SPIKE_DETECTION=0` to disable it.
 
 ## Commands
 

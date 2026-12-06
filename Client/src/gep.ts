@@ -150,6 +150,11 @@ export class GepAdapter {
   #score: ScorePayload | null = null;
   #spikePlanted = false;
 
+  /** True when GEP itself has reported a plant for the current round. */
+  get spikePlanted(): boolean {
+    return this.#spikePlanted;
+  }
+
   /** Drop all cached match data at the end of a match or on returning to a menu. */
   reset(): void {
     this.#localTeam = 0;

@@ -50,6 +50,8 @@ export interface MatchState {
   map: string | null;
   gameMode: string | null;
   round: RoundState;
+  /** Round number shown in the topbar; advances only when shopping begins. */
+  displayRound: number;
   scene: Scene | null;
   sceneStartedAt: string | null;
   /** End of the current shopping/combat/end phase. */
@@ -83,6 +85,7 @@ export function initialMatchState(): MatchState {
     map: null,
     gameMode: null,
     round: { number: 0, phase: "shopping" },
+    displayRound: 0,
     scene: null,
     sceneStartedAt: null,
     phaseEndsAt: null,
@@ -179,11 +182,16 @@ export function applyEvent(
       const roundEnded =
         newRound || event.payload.phase === "end" || event.payload.phase === "game_end";
       const timing = roundTiming(round.number, round.phase, at);
+      // The topbar label advances at the buy phase, not when the round ends.
+      const displayRound = round.phase === "shopping" || state.displayRound === 0
+        ? round.number
+        : state.displayRound;
 
       return {
         ...state,
         running: !state.ended,
         round,
+        displayRound,
         ...timing,
         pause: roundEnded ? null : state.pause,
         // The spike and alive flags belong to one round; a new round starts unknown.

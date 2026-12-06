@@ -7,6 +7,7 @@ import { extname, join } from 'node:path';
 import { loadRootEnv } from './env';
 import { createClientLog } from './log';
 import { createFileOutbox } from './outbox';
+import { startTimerSampler, type TimerSamplerHandle } from './timer-sampler';
 import {
   Session,
   type GepUpdate,
@@ -82,6 +83,7 @@ const SERIES_FORMATS: SeriesFormat[] = ['BO1', 'BO3', 'BO5'];
 
 let mainWindow: BrowserWindow | null = null;
 let toastWindow: BrowserWindow | null = null;
+let timerSampler: TimerSamplerHandle | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let currentHotkeys: HotkeyBindings = { ...DEFAULT_HOTKEYS };
 let hotkeyWarning: string | undefined;
@@ -291,6 +293,7 @@ function triggerManual(hotkey: HotkeyAction): void {
 
   const entry = MANUAL_ACTIONS[hotkey];
   const result = session.emitManual(entry.action);
+  if (hotkey === 'spikePlanted' && result !== 'none') timerSampler?.markPlanted();
   if (result === 'none') showToast('No active match');
   else showToast(result === 'sent' ? entry.sent : entry.queued);
 }
@@ -764,6 +767,12 @@ app.whenReady().then(async () => {
     }
   }
 
+  timerSampler = startTimerSampler(session, {
+    enabled: process.env.OBVS_SPIKE_DETECTION !== '0',
+    isWindowFocused: () => mainWindow?.isFocused() ?? false,
+    log: (level, event, message, data) => clientLog.record(level, event, message, data),
+  });
+
   ipcMain.handle('settings:load', (event) => {
     if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
     return loadSettings();
@@ -822,6 +831,7 @@ app.whenReady().then(async () => {
 }).catch(console.error);
 
 app.on('will-quit', () => {
+  timerSampler?.stop();
   globalShortcut.unregisterAll();
 });
 app.on('activate', () => {
