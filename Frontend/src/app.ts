@@ -158,7 +158,6 @@ function routeToPage(route: Route): PageType {
 
 function defaultServerUrl(): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const host = window.location.hostname || "127.0.0.1";
-  return `${protocol}//${host}:3001`;
+  return `${protocol}//${window.location.host}/broadcast`;
 }
 

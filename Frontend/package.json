@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "tsx --test test/*.test.ts",
     "test:ui": "playwright test",
-    "test:ui:headed": "playwright test --headed"
+    "test:ui:headed": "playwright test --headed",
+    "test:e2e": "playwright test -c playwright.e2e.config.ts"
   },
   "dependencies": {
     "@obvs/protocol": "*"
