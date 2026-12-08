@@ -26,7 +26,7 @@ The overlay's default Broadcast URL is same-origin `/broadcast`; no public Broad
 
 ### Dashboard
 
-Group picker and overview. Lists saved groups with config/series/active-Match state, a new-group code form, and live matches. Selecting a group opens Configure; the sidebar shows the selected group. The selected group is stored in `?group=` and `sessionStorage`.
+Group picker and overview. Lists saved groups with config/series/active-Match state, a new-group code form, and live matches. Selecting a group opens Configure; the sidebar shows the selected group. The sidebar group button opens a dropdown of saved and live groups, switches the current page to the selected group in place, and links to Dashboard for group management. The selected group is stored in `?group=` and `sessionStorage`.
 
 ### Configure
 

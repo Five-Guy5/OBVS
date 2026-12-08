@@ -46,6 +46,12 @@ async function formatTab(page: Page): Promise<void> {
   await page.locator(".format-section").waitFor({ state: "visible" });
 }
 
+async function openGroupMenu(page: Page): Promise<void> {
+  await page.click(".sidebar-group");
+  await page.locator(".sidebar-group-menu").waitFor({ state: "visible" });
+  await page.locator(".sidebar-group-option").first().waitFor({ state: "visible" });
+}
+
 async function makeDirty(page: Page): Promise<void> {
   const first = page.locator(".team-column input").first();
   await first.fill(`${await first.inputValue()} FC`);
@@ -125,6 +131,15 @@ export const ADMIN_CASES: AdminCase[] = [
     ready: ".live-card",
     kind: "shell",
     sizes: ALL,
+  },
+  {
+    id: "dashboard-menu",
+    title: "Dashboard, group selector",
+    path: "/admin/dashboard?fixture=dashboard-live",
+    ready: ".live-card",
+    kind: "shell",
+    sizes: ["1920"],
+    prepare: openGroupMenu,
   },
   {
     id: "configure-default",

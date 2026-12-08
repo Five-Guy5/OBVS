@@ -1,6 +1,6 @@
 import type { AdminSession } from "./api-types.js";
 import { confirmDialog } from "./components/ui.js";
-import { renderShell } from "./shell.js";
+import { renderShell, type Shell } from "./shell.js";
 import {
   clearSession,
   getSelectedGroup,
@@ -21,7 +21,6 @@ export interface AdminContext {
   groupCode: string | null;
   main: HTMLElement;
   navigate(path: string): void;
-  setGroup(groupCode: string | null): void;
   setDirtyGuard(guard: (() => boolean) | null): void;
   sessionExpired(): void;
 }
@@ -43,6 +42,7 @@ const PAGES: Record<string, { active: "dashboard" | "configure" | "series" | "ov
 
 export class AdminApp {
   #page: ActivePage | null = null;
+  #shell: Shell | null = null;
   #dirtyGuard: (() => boolean) | null = null;
   #fixture: string | null;
   #path = "";
@@ -90,14 +90,18 @@ export class AdminApp {
     this.render();
   }
 
-  setGroup = (groupCode: string | null): void => {
+  selectGroup = (groupCode: string): void => {
+    void this.handleSelectGroup(groupCode);
+  };
+
+  private async handleSelectGroup(groupCode: string): Promise<void> {
+    if (!(await this.#confirmDiscard())) return;
     saveSelectedGroup(groupCode);
     const url = new URL(location.href);
-    if (groupCode === null) url.searchParams.delete("group");
-    else url.searchParams.set("group", groupCode);
+    url.searchParams.set("group", groupCode);
     history.replaceState(null, "", `${url.pathname}${url.search}`);
     this.render();
-  };
+  }
 
   setDirtyGuard = (guard: (() => boolean) | null): void => {
     this.#dirtyGuard = guard;
@@ -126,10 +130,14 @@ export class AdminApp {
   private render(): void {
     this.#page?.destroy?.();
     this.#page = null;
+    this.#shell?.destroy();
+    this.#shell = null;
     this.#dirtyGuard = null;
     this.root.replaceChildren();
 
-    this.#path = `${location.pathname}${location.search}`;
+    const nextPath = `${location.pathname}${location.search}`;
+    const pathChanged = nextPath !== this.#path;
+    this.#path = nextPath;
     const session = getSession();
 
     if (session === null || location.pathname === "/admin/login") {
@@ -137,6 +145,7 @@ export class AdminApp {
         history.replaceState(null, "", "/admin/dashboard");
       }
       this.renderLogin(session);
+      if (pathChanged) window.scrollTo(0, 0);
       return;
     }
 
@@ -148,8 +157,11 @@ export class AdminApp {
       fixture: this.#fixture,
       active: route.active,
       navigate: this.navigate,
+      selectGroup: this.selectGroup,
+      sessionExpired: this.sessionExpired,
       logout: this.logout,
     });
+    this.#shell = shell;
     this.root.append(shell.el);
 
     const context: AdminContext = {
@@ -158,11 +170,11 @@ export class AdminApp {
       groupCode,
       main: shell.main,
       navigate: this.navigate,
-      setGroup: this.setGroup,
       setDirtyGuard: this.setDirtyGuard,
       sessionExpired: this.sessionExpired,
     };
     this.#page = route.render(context) ?? null;
+    if (pathChanged) window.scrollTo(0, 0);
   }
 
   private renderLogin(session: AdminSession | null): void {

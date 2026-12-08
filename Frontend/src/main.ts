@@ -7,5 +7,6 @@ if (root === null) {
   throw new Error("Missing #root element");
 }
 
-root.focus();
+// Do not make a parent admin preview scroll to this iframe when it loads.
+root.focus({ preventScroll: true });
 new App(root).start();

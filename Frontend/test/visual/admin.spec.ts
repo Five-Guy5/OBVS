@@ -85,6 +85,35 @@ for (const testCase of ADMIN_CASES) {
   }
 }
 
+test("group selector opens a menu and switches groups in place", async ({ page }) => {
+  await page.goto("/admin/dashboard?fixture=dashboard-live");
+  await page.locator(".live-card").waitFor();
+  await page.click(".sidebar-group");
+  const menu = page.locator(".sidebar-group-menu");
+  await expect(menu).toBeVisible();
+  await expect(page.locator(".sidebar-group-option")).toHaveCount(2);
+  await page.locator('.sidebar-group-option:has-text("practice")').click();
+  await expect(page.locator(".sidebar-group-code")).toHaveText("practice");
+  await expect(menu).toBeHidden();
+  expect(new URL(page.url()).searchParams.get("group")).toBe("practice");
+});
+
+test("dashboard nav item has an icon like the other sections", async ({ page }) => {
+  await page.goto("/admin/dashboard?fixture=dashboard-live");
+  await expect(page.locator(".nav-item").first().locator(".nav-icon")).toHaveCount(1);
+  await expect(page.locator(".nav-item .nav-icon")).toHaveCount(5);
+});
+
+test("navigating to Overlays starts at the top", async ({ page }) => {
+  await page.goto("/admin/configure?fixture=configure-saved&group=mst-losr");
+  await page.locator(".teams-grid").waitFor();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.click('.nav-item:has-text("Overlays")');
+  await page.locator(".overlay-card").first().waitFor();
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(3);
+});
+
 test("configure starting-side toggle flips the other team", async ({ page }) => {
   await page.goto("/admin/configure?fixture=configure-saved&group=mst-losr");
   await page.locator(".teams-grid").waitFor();
