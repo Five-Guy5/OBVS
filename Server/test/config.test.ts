@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import {
   DEFAULT_ADMIN_PORT,
   DEFAULT_BROADCAST_PORT,
   DEFAULT_DATA_DIR,
+  DEFAULT_FRONTEND_DIR,
   DEFAULT_MAX_SERIES_ONLY_GROUPS,
   DEFAULT_MAX_SUBSCRIBERS,
   DEFAULT_PRODUCTION,
@@ -30,6 +32,13 @@ describe("server config", () => {
     assert.equal(config.gepCaptureDir, null);
     assert.equal(config.gepCaptureMaxBytes, 512 * 1024 * 1024);
     assert.equal(config.useCustomTimer, false);
+    assert.equal(config.frontendDir, DEFAULT_FRONTEND_DIR);
+  });
+
+  it("resolves an overridden frontend directory", () => {
+    const config = loadConfig({ OBVS_FRONTEND_DIR: " ./build " });
+
+    assert.equal(config.frontendDir, resolve("build"));
   });
 
   it("reads config API and storage settings from the environment", () => {

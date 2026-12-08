@@ -1,3 +1,6 @@
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import type { CapabilityAdvertisement, ProductionConfig } from "@obvs/protocol";
 
 import { DEFAULT_GEP_CAPTURE_MAX_BYTES } from "./gep-capture.js";
@@ -37,6 +40,8 @@ export interface ServerConfig {
   gepCaptureMaxBytes?: number;
   /** Draw the overlay timer instead of leaving Riot's built-in timer visible. */
   useCustomTimer?: boolean;
+  /** Built Frontend directory served by the admin server; null disables static hosting. */
+  frontendDir?: string | null;
 }
 
 /** GEP is the base source; CV stays off until the CV pipeline lands (ADR-0008). */
@@ -70,6 +75,8 @@ export const DEFAULT_MAX_SUBSCRIBERS = 256;
 export const DEFAULT_MAX_SERIES_ONLY_GROUPS = 500;
 export const DEFAULT_ADMIN_PORT = 3002;
 export const DEFAULT_DATA_DIR = "data";
+/** Repository Frontend build, independent of the process working directory. */
+export const DEFAULT_FRONTEND_DIR = fileURLToPath(new URL("../../Frontend/dist", import.meta.url));
 export const DEFAULT_MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_IDLE_TIMEOUT_MS = 10 * 60_000;
 
@@ -148,6 +155,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   const gepCaptureDir = env.OBVS_GEP_CAPTURE_DIR?.trim() || null;
   const useCustomTimer = /^(1|true|yes)$/i.test(env.OBVS_USE_CUSTOM_TIMER?.trim() ?? "");
+  const frontendDir = env.OBVS_FRONTEND_DIR?.trim()
+    ? resolve(env.OBVS_FRONTEND_DIR.trim())
+    : DEFAULT_FRONTEND_DIR;
 
   return {
     host: env.OBVS_HOST?.trim() || "127.0.0.1",
@@ -168,6 +178,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     gepCaptureDir,
     gepCaptureMaxBytes: gepCaptureMaxMb * 1024 * 1024,
     useCustomTimer,
+    frontendDir,
   };
 }
 
