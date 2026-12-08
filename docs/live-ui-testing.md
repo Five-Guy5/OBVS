@@ -154,12 +154,10 @@ The server computes phase times from `round`/`spike` events (30s buy, 45s first 
 
 ### Team identity and custom-game end
 
-Set `OBVS_ADMIN_KEY` in the Server environment (and optionally `OBVS_ADMIN_PORT`). In the Client
-settings window, enter the same admin key and the config API URL, save, then use **Team identity**
-to load, edit, and save each team's name, tricode, and logo. The logo button uploads a local
-PNG/JPEG/WebP under 2 MB; the Server returns a public immutable URL that the overlay loads. The
-**Series** section saves BO1/BO3/BO5 and can start a new Series with each team's existing map wins;
-the format controls whether the topbar shows 1, 2, or 3 pips per team.
+Set `OBVS_ADMIN_KEY` in the Server environment (and optionally `OBVS_ADMIN_PORT`). Open the
+browser Config Panel at `/admin` to edit team name/tricode/logo, Series format, Series results,
+and production configuration. The Client settings window no longer exposes Team identity or
+Series; it keeps the Config API URL and admin key for Match recovery only.
 
 For a custom game, let GEP run through `round_phase=game_end`. The Client waits two seconds for
 the final `match_score`, then records the map. If the final screen is reached without an automatic

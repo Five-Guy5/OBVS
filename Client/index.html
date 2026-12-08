@@ -37,7 +37,7 @@
       <small id="displayName-error"></small></p>
 
     <fieldset>
-      <legend>Config API (team setup)</legend>
+      <legend>Config API (match recovery)</legend>
       <p><label for="adminUrl">Config API URL</label><br>
         <input id="adminUrl" type="text" placeholder="http://127.0.0.1:3002">
         <small id="adminUrl-error"></small></p>
@@ -47,7 +47,8 @@
         <button id="clear-admin-key" type="button" hidden>Remove saved admin key</button></p>
       <p><button id="clear-stuck-match" type="button">Clear stuck match</button></p>
       <p id="config-status" role="status" aria-live="polite"></p>
-      <small>Set <code>OBVS_ADMIN_KEY</code> on the server to enable the config API.</small>
+      <small>Set <code>OBVS_ADMIN_KEY</code> on the server to enable the config API.</small><br>
+      <small>Team identity, Series, and production configuration are edited in the admin Config Panel.</small>
     </fieldset>
 
     <fieldset>
@@ -64,47 +65,6 @@
         <input id="hotkey-endMap" type="text" autocomplete="off"></p>
       <small id="hotkeys-error"></small><br>
       <small>Use accelerator format, e.g. Control+Shift+1. All five keys must differ.</small>
-    </fieldset>
-
-    <fieldset>
-      <legend>Team identity</legend>
-      <p><strong>Team 1</strong> (starts attack)<br>
-        <label for="team0-name">Name</label>
-        <input id="team0-name" type="text" maxlength="64">
-        <label for="team0-tricode">Tricode</label>
-        <input id="team0-tricode" type="text" maxlength="5">
-        <label for="team0-logo">Logo URL</label>
-        <input id="team0-logo" type="url" placeholder="https://…">
-        <button id="team0-upload" type="button">Upload logo</button><br>
-        <img id="team0-preview" alt="Team 1 logo preview" width="64" height="64" hidden></p>
-      <p><strong>Team 2</strong> (starts defense)<br>
-        <label for="team1-name">Name</label>
-        <input id="team1-name" type="text" maxlength="64">
-        <label for="team1-tricode">Tricode</label>
-        <input id="team1-tricode" type="text" maxlength="5">
-        <label for="team1-logo">Logo URL</label>
-        <input id="team1-logo" type="url" placeholder="https://…">
-        <button id="team1-upload" type="button">Upload logo</button><br>
-        <img id="team1-preview" alt="Team 2 logo preview" width="64" height="64" hidden></p>
-      <button id="load-teams" type="button">Load teams</button>
-      <button id="save-teams" type="button">Save teams &amp; format</button>
-      <p id="teams-status" role="status" aria-live="polite"></p>
-    </fieldset>
-
-    <fieldset>
-      <legend>Series</legend>
-      <p><label for="seriesFormat">Format</label><br>
-        <select id="seriesFormat">
-          <option value="BO1">BO1</option>
-          <option value="BO3">BO3</option>
-          <option value="BO5">BO5</option>
-        </select></p>
-      <p><strong>Starting map wins</strong><br>
-        Team 1 <input id="start-wins-0" type="number" min="0" max="2" value="0" step="1">
-        Team 2 <input id="start-wins-1" type="number" min="0" max="2" value="0" step="1"></p>
-      <button id="start-series" type="button">Start series with these wins</button>
-      <p id="series-status" role="status" aria-live="polite"></p>
-      <small>This starts a new Series and discards its recorded map results.</small>
     </fieldset>
 
     <button id="save" type="submit">Save settings</button>

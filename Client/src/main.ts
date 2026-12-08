@@ -1,9 +1,9 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen } from 'electron';
-import type { ManualAction, ProductionConfig } from '@obvs/protocol';
+import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
+import type { ManualAction } from '@obvs/protocol';
 import * as keytar from 'keytar';
 import { userInfo } from 'node:os';
 import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import { loadRootEnv } from './env';
 import { createClientLog } from './log';
 import { createFileOutbox } from './outbox';
@@ -32,7 +32,6 @@ loadRootEnv();
 const SERVICE = 'io.obvs.client';
 const ACCOUNT = 'server-auth-key';
 const ADMIN_ACCOUNT = 'server-admin-key';
-const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 // Non-TLS is a local-development escape hatch, never available in packaged builds.
 const ALLOW_INSECURE_URL = !app.isPackaged && process.env.OBVS_ALLOW_INSECURE_URL === '1';
 const VALORANT_GAME_ID = 21640; // kGepSupportedGameIds.VALORANT
@@ -65,21 +64,6 @@ const MANUAL_ACTIONS: Record<
     queued: 'Spike planted queued'
   },
 };
-
-interface TeamInput {
-  name: string;
-  tricode: string;
-  logoUrl: string | null;
-}
-
-interface TeamResult {
-  ok: boolean;
-  message?: string;
-  production?: ProductionConfig;
-}
-
-type SeriesFormat = 'BO1' | 'BO3' | 'BO5';
-const SERIES_FORMATS: SeriesFormat[] = ['BO1', 'BO3', 'BO5'];
 
 let mainWindow: BrowserWindow | null = null;
 let toastWindow: BrowserWindow | null = null;
@@ -521,107 +505,6 @@ function adminTarget(input: unknown): { adminUrl: string; groupCode: string } | 
   return { adminUrl, groupCode };
 }
 
-function teamInput(input: unknown): TeamInput | null {
-  if (typeof input !== 'object' || input === null) return null;
-  const values = input as Record<string, unknown>;
-  if (typeof values.name !== 'string' || typeof values.tricode !== 'string') return null;
-  const name = values.name.trim();
-  const tricode = values.tricode.trim();
-  const logoUrl = typeof values.logoUrl === 'string' ? values.logoUrl.trim() : '';
-  if (name.length === 0 || name.length > 64 || /[\x00-\x1f\x7f]/.test(name)) return null;
-  if (!/^[A-Za-z0-9]{1,5}$/.test(tricode)) return null;
-  return { name, tricode, logoUrl: logoUrl.length === 0 ? null : logoUrl };
-}
-
-async function loadTeams(input: unknown): Promise<TeamResult> {
-  const target = adminTarget(input);
-  if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
-
-  const result = await adminJson(
-    target.adminUrl,
-    'GET',
-    `/groups/${encodeURIComponent(target.groupCode)}/config`,
-  );
-  if (!result.ok) return result;
-
-  const production = (result.body as { production?: unknown } | null)?.production;
-  if (typeof production !== 'object' || production === null) {
-    return { ok: false, message: 'The config API response did not include a production config.' };
-  }
-  return { ok: true, production: production as ProductionConfig };
-}
-
-async function saveTeams(input: unknown): Promise<TeamResult> {
-  const target = adminTarget(input);
-  if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
-  if (typeof input !== 'object' || input === null) {
-    return { ok: false, message: 'Team data is invalid.' };
-  }
-  const values = input as Record<string, unknown>;
-  if (!Array.isArray(values.teams) || values.teams.length !== 2) {
-    return { ok: false, message: 'Enter both teams.' };
-  }
-  const first = teamInput(values.teams[0]);
-  const second = teamInput(values.teams[1]);
-  if (first === null || second === null) {
-    return { ok: false, message: 'Each team needs a name, a 1-5 character tricode, and a logo URL.' };
-  }
-  if (!SERIES_FORMATS.includes(values.seriesFormat as SeriesFormat)) {
-    return { ok: false, message: 'Choose BO1, BO3, or BO5.' };
-  }
-
-  const loaded = await loadTeams(target);
-  if (!loaded.ok || loaded.production === undefined) return loaded;
-
-  const production: ProductionConfig = structuredClone(loaded.production);
-  production.teams = [
-    { ...first, startingSide: 'attack' },
-    { ...second, startingSide: 'defense' },
-  ];
-  production.seriesFormat = values.seriesFormat as SeriesFormat;
-
-  const result = await adminJson(
-    target.adminUrl,
-    'PUT',
-    `/groups/${encodeURIComponent(target.groupCode)}/config`,
-    production,
-  );
-  if (!result.ok) return result;
-
-  const saved = (result.body as { production?: unknown } | null)?.production;
-  return {
-    ok: true,
-    ...(typeof saved === 'object' && saved !== null
-      ? { production: saved as ProductionConfig }
-      : { production }),
-  };
-}
-
-async function startSeries(input: unknown): Promise<{ ok: boolean; message?: string }> {
-  const target = adminTarget(input);
-  if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
-  if (typeof input !== 'object' || input === null) {
-    return { ok: false, message: 'Starting map wins are invalid.' };
-  }
-  const values = input as Record<string, unknown>;
-  const wins = values.startingWins;
-  if (
-    !Array.isArray(wins) ||
-    wins.length !== 2 ||
-    !wins.every((value) => Number.isInteger(value) && (value as number) >= 0)
-  ) {
-    return { ok: false, message: 'Starting map wins must be two whole numbers.' };
-  }
-
-  const result = await adminJson(
-    target.adminUrl,
-    'POST',
-    `/groups/${encodeURIComponent(target.groupCode)}/series/start`,
-    { startingWins: wins },
-  );
-  return result.ok ? { ok: true } : result;
-}
-
 async function clearStuckMatch(input: unknown): Promise<{ ok: boolean; message: string }> {
   const target = adminTarget(input);
   if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
@@ -656,57 +539,6 @@ async function autoClearStuckMatch(): Promise<void> {
     if (result.ok) showToast(result.message);
   } catch {
     // The visible error already points the operator at Settings.
-  }
-}
-
-async function uploadTeamLogo(input: unknown): Promise<
-  { ok: true; url: string } | { ok: false; message: string; canceled?: boolean }
-> {
-  const target = adminTarget(input);
-  if (target === null) return { ok: false, message: 'Save the group code and config API URL first.' };
-  if (mainWindow === null) return { ok: false, message: 'The settings window is not open.' };
-
-  const picked = await dialog.showOpenDialog(mainWindow, {
-    title: 'Choose a team logo',
-    properties: ['openFile'],
-    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
-  });
-  if (picked.canceled || picked.filePaths.length === 0) {
-    return { ok: false, canceled: true, message: 'Logo upload canceled.' };
-  }
-
-  const filePath = picked.filePaths[0]!;
-  const extension = extname(filePath).toLowerCase();
-  const contentType = extension === '.png'
-    ? 'image/png'
-    : extension === '.webp' ? 'image/webp' : 'image/jpeg';
-  let bytes: Buffer;
-  try {
-    bytes = await readFile(filePath);
-  } catch {
-    return { ok: false, message: 'Could not read the selected image.' };
-  }
-  if (bytes.length === 0 || bytes.length > MAX_LOGO_BYTES) {
-    return { ok: false, message: 'Choose an image under 2 MB.' };
-  }
-
-  const result = await adminJson(
-    target.adminUrl,
-    'POST',
-    `/groups/${encodeURIComponent(target.groupCode)}/assets`,
-    { contentType, data: bytes.toString('base64') },
-  );
-  if (!result.ok) return result;
-
-  const assetPath = (result.body as { path?: unknown } | null)?.path;
-  if (typeof assetPath !== 'string') {
-    return { ok: false, message: 'The config API did not return a logo URL.' };
-  }
-
-  try {
-    return { ok: true, url: new URL(assetPath, target.adminUrl).toString() };
-  } catch {
-    return { ok: false, message: 'The config API returned an invalid logo URL.' };
   }
 }
 
@@ -791,22 +623,6 @@ app.whenReady().then(async () => {
     if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
     if (saving) throw new Error('A settings save is in progress.');
     await keytar.deletePassword(SERVICE, ADMIN_ACCOUNT);
-  });
-  ipcMain.handle('teams:load', (event, input: unknown) => {
-    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
-    return loadTeams(input);
-  });
-  ipcMain.handle('teams:save', (event, input: unknown) => {
-    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
-    return saveTeams(input);
-  });
-  ipcMain.handle('series:start', (event, input: unknown) => {
-    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
-    return startSeries(input);
-  });
-  ipcMain.handle('teams:upload-logo', (event, input: unknown) => {
-    if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');
-    return uploadTeamLogo(input);
   });
   ipcMain.handle('match:clear-stuck', (event, input: unknown) => {
     if (event.sender !== mainWindow?.webContents) throw new Error('Unauthorized window.');

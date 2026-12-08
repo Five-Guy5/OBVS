@@ -12,7 +12,7 @@ ow-electron desktop app for the Observer. Captures GEP events, logs on to the Se
 - Admin key — `OBVS_ADMIN_KEY`; stored in the OS credential store.
 - Manual hotkeys — tech pause, left/right timeout, spike planted, end map.
 
-The settings window also exposes Team identity and Series editing. The full Config Panel is the browser `admin` app.
+Team identity, Series, and production configuration are edited in the browser Config Panel at `/admin`. The settings window keeps the Config API URL and admin key only for Match recovery (**Clear stuck match**).
 
 ## Local without Overwolf
 
