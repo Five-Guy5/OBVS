@@ -84,3 +84,13 @@ for (const testCase of ADMIN_CASES) {
     });
   }
 }
+
+test("monitoring CV metrics are visible, not only a tooltip", async ({ page }) => {
+  await page.goto("/admin/monitoring?fixture=monitoring-cv-ready");
+  await expect(page.locator(".status-pill").filter({ hasText: "CV ready" })).toContainText(
+    "321 frames",
+  );
+  await expect(page.locator(".status-pill").filter({ hasText: "CV ready" })).toContainText(
+    "68 ms",
+  );
+});

@@ -1,4 +1,23 @@
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { ProductionConfig } from "@obvs/protocol";
 import type { Page } from "@playwright/test";
+
+const IMPORT_PRODUCTION: ProductionConfig = {
+  tournament: { name: "Imported Cup", logoUrl: null, backdropUrl: null },
+  teams: [
+    { name: "Import Alpha", tricode: "IMA", logoUrl: null, startingSide: "attack" },
+    { name: "Import Bravo", tricode: "IMB", logoUrl: null, startingSide: "defense" },
+  ],
+  seriesFormat: "BO5",
+  timeout: { durationMs: 90_000, countsPerTeam: 3 },
+  sponsors: [],
+  watermark: { text: "", enabled: false },
+  playerNameOverrides: {},
+  toasts: [],
+};
 
 export const ADMIN_SIZES = [
   { id: "1920", width: 1920, height: 1080, sidebar: 291 },
@@ -31,6 +50,25 @@ async function makeDirty(page: Page): Promise<void> {
   const first = page.locator(".team-column input").first();
   await first.fill(`${await first.inputValue()} FC`);
   await page.locator(".sticky-footer.visible").waitFor({ state: "visible" });
+}
+
+async function importDiff(page: Page): Promise<void> {
+  await formatTab(page);
+  const file = join(tmpdir(), "obvs-admin-import.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      format: "obvs.production-config",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      groupCode: "mst-losr",
+      production: IMPORT_PRODUCTION,
+    }),
+  );
+  await page.locator('.config-file-section input[type="file"]').setInputFiles(file);
+  await page.locator("dialog.admin-dialog").filter({ hasText: "Import configuration?" }).waitFor({
+    state: "visible",
+  });
 }
 
 async function invalidSave(page: Page): Promise<void> {
@@ -119,15 +157,25 @@ export const ADMIN_CASES: AdminCase[] = [
     prepare: formatTab,
   },
   {
-    id: "configure-dirty",
-    title: "Configure, unsaved changes",
+    id: "configure-import",
+    title: "Configure, import diff",
     path: "/admin/configure?fixture=configure-saved&group=mst-losr",
     ready: ".teams-grid",
+    kind: "shell",
+    reference: "admin/configure-format.png",
+    sizes: ["1920"],
+    preview: true,
+    prepare: importDiff,
+  },
+  {
+    id: "configure-dirty",
+    title: "Configure, unsaved changes",
+    path: "/admin/configure?fixture=configure-dirty&group=mst-losr",
+    ready: ".sticky-footer.visible",
     kind: "shell",
     reference: "admin/configure-teams.png",
     sizes: ["1920"],
     preview: true,
-    prepare: makeDirty,
   },
   {
     id: "configure-invalid",
@@ -215,6 +263,14 @@ export const ADMIN_CASES: AdminCase[] = [
     id: "monitoring-cv-unreachable",
     title: "Monitoring, CV unreachable",
     path: "/admin/monitoring?fixture=monitoring-cv-unreachable",
+    ready: ".monitor-match",
+    kind: "shell",
+    reference: "admin/monitoring.png",
+  },
+  {
+    id: "monitoring-cv-ready",
+    title: "Monitoring, CV metrics",
+    path: "/admin/monitoring?fixture=monitoring-cv-ready",
     ready: ".monitor-match",
     kind: "shell",
     reference: "admin/monitoring.png",

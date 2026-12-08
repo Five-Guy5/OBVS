@@ -29,3 +29,11 @@ export function winsNeeded(format: SeriesFormat): number {
 export function startingWinOptions(format: SeriesFormat): number[] {
   return Array.from({ length: winsNeeded(format) }, (_, index) => index);
 }
+
+export function clampStartingWins(
+  wins: readonly [number, number],
+  format: SeriesFormat,
+): [number, number] {
+  const max = Math.max(0, winsNeeded(format) - 1);
+  return [Math.min(wins[0], max), Math.min(wins[1], max)];
+}

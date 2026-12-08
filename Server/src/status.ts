@@ -7,7 +7,7 @@ import type {
 import { DEFAULT_PRODUCTION } from "./config.js";
 import type { LatencyView, Observability, ObservabilityLog } from "./observability.js";
 import type { MatchRegistry } from "./registry.js";
-import { seriesIdOf, seriesState } from "./series.js";
+import { savedSeriesState } from "./series.js";
 import type { GroupStore } from "./store.js";
 
 /** Broadcaster methods the status view needs; kept structural to avoid a runtime cycle. */
@@ -105,14 +105,7 @@ export function buildStatus(
     const clientLog = observability.clientLog(match.groupCode);
     const production = store?.production(match.groupCode) ?? DEFAULT_PRODUCTION;
     const record = store?.series(match.groupCode) ?? null;
-    const series = seriesState(
-      seriesIdOf(match.groupCode, record),
-      record?.maps ?? [],
-      production.seriesFormat,
-      null,
-      [],
-      record?.startingWins ?? [0, 0],
-    );
+    const series = savedSeriesState(match.groupCode, record, production.seriesFormat);
 
     return {
       groupCode: match.groupCode,

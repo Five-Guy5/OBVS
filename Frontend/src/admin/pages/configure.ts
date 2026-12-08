@@ -2,7 +2,7 @@ import type { ProductionConfig, SeriesFormat, TeamId } from "@obvs/protocol";
 
 import type { AdminContext } from "../app.js";
 import type { ConfigView, StatusReport } from "../api-types.js";
-import { ApiError, api } from "../api.js";
+import { ApiError, api, isUnauthorized } from "../api.js";
 import { div, el, img, span } from "../../ui/dom.js";
 import {
   button,
@@ -23,7 +23,12 @@ import {
 } from "../components/ui.js";
 import { previewFrame, type Preview } from "../components/preview.js";
 import { diffPaths } from "../state/diff.js";
-import { errorsFromDetails, validateProduction, type FieldErrors } from "../state/validation.js";
+import {
+  errorSummary,
+  errorsFromDetails,
+  validateProduction,
+  type FieldErrors,
+} from "../state/validation.js";
 
 const SERIES_FORMATS: SeriesFormat[] = ["BO1", "BO3", "BO5"];
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
@@ -45,6 +50,7 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
   let fieldErrors: FieldErrors = {};
   let generalError = "";
   let saving = false;
+  let fixtureDirtied = false;
   let formArea: HTMLElement | null = null;
   let footer: HTMLElement | null = null;
   let beforeUnload: ((event: BeforeUnloadEvent) => void) | null = null;
@@ -69,6 +75,14 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
     ]);
     if (cancelled) return;
 
+    if (
+      (configResult.status === "rejected" && isUnauthorized(configResult.reason)) ||
+      (statusResult.status === "rejected" && isUnauthorized(statusResult.reason))
+    ) {
+      context.sessionExpired();
+      return;
+    }
+
     if (configResult.status === "rejected") {
       content.replaceChildren(
         errorBanner("Could not load this group's configuration.", () => void load()),
@@ -80,6 +94,12 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
     saved = structuredClone(configResult.value.production);
     status = statusResult.status === "fulfilled" ? statusResult.value : null;
     renderPage(configResult.value);
+
+    if (!fixtureDirtied && import.meta.env.DEV && context.fixture === "configure-dirty") {
+      fixtureDirtied = true;
+      production.teams[0].name = `${production.teams[0].name} FC`;
+      renderForm();
+    }
   }
 
   function renderPage(config: ConfigView): void {
@@ -130,17 +150,35 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
     const node = el("button", "admin-tab", label);
     node.type = "button";
     node.setAttribute("aria-selected", String(activeTab === tab));
-    node.addEventListener("click", () => {
-      activeTab = tab;
-      for (const candidate of content.querySelectorAll<HTMLElement>(".admin-tab")) {
-        candidate.setAttribute(
-          "aria-selected",
-          String(candidate.textContent?.toLowerCase() === tab),
-        );
-      }
-      renderForm();
-    });
+    node.addEventListener("click", () => selectTab(tab));
     return node;
+  }
+
+  function selectTab(tab: "teams" | "format"): void {
+    activeTab = tab;
+    for (const candidate of content.querySelectorAll<HTMLElement>(".admin-tab")) {
+      candidate.setAttribute(
+        "aria-selected",
+        String(candidate.textContent?.toLowerCase() === tab),
+      );
+    }
+    renderForm();
+  }
+
+  function tabForError(key: string): "teams" | "format" {
+    return key.startsWith("teams.") || key.startsWith("playerNameOverrides.")
+      ? "teams"
+      : "format";
+  }
+
+  function showFieldErrors(): void {
+    generalError = errorSummary(fieldErrors);
+    const first = Object.keys(fieldErrors)[0];
+    if (first === undefined) {
+      renderForm();
+    } else {
+      selectTab(tabForError(first));
+    }
   }
 
   function renderForm(): void {
@@ -201,8 +239,9 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
       ],
       team.startingSide,
       (value) => {
-        production!.teams[0].startingSide = value;
-        production!.teams[1].startingSide = value === "attack" ? "defense" : "attack";
+        production!.teams[index].startingSide = value;
+        production!.teams[index === 0 ? 1 : 0].startingSide =
+          value === "attack" ? "defense" : "attack";
         delete fieldErrors["teams.side"];
         renderTeamsOnly();
         updateDirty();
@@ -397,14 +436,23 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
       "timeout.countsPerTeam",
     );
     settings.append(counts.el);
+    if (![1, 2, 3].includes(production.timeout.countsPerTeam)) {
+      settings.append(
+        el(
+          "p",
+          "field-hint",
+          `Saved value: ${production.timeout.countsPerTeam} timeouts. Choose 1–3 to change it.`,
+        ),
+      );
+    }
 
     const duration = div("duration-field");
     duration.append(el("div", "field-label", "Timeout duration"));
     const range = el("input", "range-input");
     range.type = "range";
-    range.min = "15";
-    range.max = "300";
-    range.step = "5";
+    range.min = "1";
+    range.max = "600";
+    range.step = "1";
     range.value = String(clampSeconds(production.timeout.durationMs));
     range.setAttribute("aria-label", "Timeout duration in seconds");
     const output = el(
@@ -484,7 +532,7 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
     generalError = "";
     fieldErrors = validateProduction(production);
     if (Object.keys(fieldErrors).length > 0) {
-      renderForm();
+      showFieldErrors();
       toast("Fix the highlighted fields before saving.");
       return;
     }
@@ -505,11 +553,16 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
       }
       if (error instanceof ApiError && error.status === 422) {
         fieldErrors = errorsFromDetails(error.details);
-        if (Object.keys(fieldErrors).length === 0) generalError = error.message;
+        if (Object.keys(fieldErrors).length === 0) {
+          generalError = error.message;
+          renderForm();
+        } else {
+          showFieldErrors();
+        }
       } else {
         generalError = messageOf(error);
+        renderForm();
       }
-      renderForm();
       toast(generalError || "Fix the highlighted fields before saving.");
     } finally {
       saving = false;
@@ -610,14 +663,24 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
         context.sessionExpired();
         return;
       }
+      let details = "";
       if (error instanceof ApiError && error.status === 422) {
         fieldErrors = errorsFromDetails(error.details);
-        generalError = error.message;
+        if (Object.keys(fieldErrors).length === 0) {
+          generalError = error.message;
+          renderForm();
+        } else {
+          showFieldErrors();
+        }
+        if (error.details.length > 0) details = `\n\n${error.details.join("\n")}`;
       } else {
         generalError = messageOf(error);
+        renderForm();
       }
-      renderForm();
-      infoDialog("Import rejected", `${messageOf(error)}\nThe current configuration was not changed.`);
+      infoDialog(
+        "Import rejected",
+        `${messageOf(error)}${details}\n\nThe current configuration was not changed.`,
+      );
     }
   }
 
@@ -666,7 +729,7 @@ export function renderConfigure(context: AdminContext): { destroy(): void } {
 }
 
 function clampSeconds(durationMs: number): number {
-  return Math.min(300, Math.max(15, Math.round(durationMs / 1000 / 5) * 5));
+  return Math.min(600, Math.max(1, Math.round(durationMs / 1000)));
 }
 
 function messageOf(error: unknown): string {

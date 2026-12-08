@@ -38,7 +38,7 @@ Group picker and overview. Lists saved groups with config/series/active-Match st
 - Import/Export is under Format. Export downloads the Server export; import validates the envelope, shows a field-level diff, and applies after confirmation. Malformed imports are rejected and current config is preserved.
 - Logo uploads are sent to `/groups/<code>/assets`; the returned path is made absolute against the admin origin before saving.
 
-The full `ProductionConfig` fields not rendered by the current overlay (tournament logo/backdrop, sponsors, watermark, toasts) are preserved on save and round-trip through import/export, but are not exposed as form controls.
+The full `ProductionConfig` fields not rendered by the current overlay (tournament logo/backdrop, sponsors, watermark, toasts) are preserved on save and round-trip through import/export, but are not exposed as form controls. Colour branding has no field in the current `ProductionConfig` and is likewise out of scope for this panel; team identities/logos and the tournament name are the editable branding surface.
 
 ### Series
 
@@ -72,7 +72,7 @@ DEV-only `?fixture=<name>`; no fixture code is included in the production build.
 | `series-empty`, `series-maps`, `series-decided` | Series |
 | `overlays` | All overlay previews |
 | `monitoring-empty`, `monitoring-live`, `monitoring-disconnected` | Monitoring |
-| `monitoring-cv-disabled`, `monitoring-cv-unreachable`, `monitoring-errors` | CV/log states |
+| `monitoring-cv-disabled`, `monitoring-cv-ready`, `monitoring-cv-unreachable`, `monitoring-errors` | CV/log states |
 | `monitoring-loading`, `monitoring-api-error` | Loading/error |
 
 Example:

@@ -217,6 +217,3 @@ export function selectedGroup(): string | null {
   if (fromUrl !== null && fromUrl.trim() !== "") return fromUrl;
   return getSelectedGroup();
 }
-
-/** Kept for pages that want a shared confirmation dialog before destructive calls. */
-export { confirmDialog };

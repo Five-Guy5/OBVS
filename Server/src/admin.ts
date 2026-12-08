@@ -26,8 +26,7 @@ import type { MatchRegistry } from "./registry.js";
 import {
   editMapWinner,
   removeMapResult,
-  seriesIdOf,
-  seriesState,
+  savedSeriesState,
   winsNeeded,
 } from "./series.js";
 import { buildStatus } from "./status.js";
@@ -538,26 +537,18 @@ function seriesView(store: GroupStore, groupCode: string) {
   const series = store.series(groupCode);
   const seriesFormat = store.production(groupCode).seriesFormat;
   const maps = series?.maps ?? [];
-  const seriesId = seriesIdOf(groupCode, series);
   const startingWins = series?.startingWins ?? [0, 0];
-  const { wins, decided } = seriesState(
-    seriesId,
-    maps,
-    seriesFormat,
-    null,
-    [],
-    startingWins,
-  );
+  const state = savedSeriesState(groupCode, series, seriesFormat);
 
   return {
     groupCode,
     seriesFormat,
-    seriesId,
+    seriesId: state.seriesId,
     number: series?.number ?? 1,
     startedAt: series?.startedAt ?? null,
     startingWins,
-    wins,
-    decided,
+    wins: state.wins,
+    decided: state.decided,
     maps: maps.map(({ map, winningTeamId, endedAt }) => ({ map, winningTeamId, endedAt })),
   };
 }

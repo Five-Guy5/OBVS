@@ -241,6 +241,22 @@ export function trackLiveMap(
 }
 
 /** The snapshot view; the live map shows as undecided until its Match ends. */
+/** The saved Series as shown by Broadcast/admin views; no live map is added. */
+export function savedSeriesState(
+  groupCode: string,
+  record: SeriesRecord | null,
+  format: SeriesFormat,
+): SeriesState {
+  return seriesState(
+    seriesIdOf(groupCode, record),
+    record?.maps ?? [],
+    format,
+    null,
+    [],
+    record?.startingWins ?? [0, 0],
+  );
+}
+
 export function seriesState(
   seriesId: string,
   results: readonly SeriesResult[],

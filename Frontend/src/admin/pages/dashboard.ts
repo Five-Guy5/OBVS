@@ -1,6 +1,6 @@
 import type { AdminContext } from "../app.js";
-import type { MatchStatus, StatusReport } from "../api-types.js";
-import { api } from "../api.js";
+import type { GroupSummary, MatchStatus, StatusReport } from "../api-types.js";
+import { api, isUnauthorized } from "../api.js";
 import { div, el, span } from "../../ui/dom.js";
 import {
   button,
@@ -35,6 +35,14 @@ export function renderDashboard(context: AdminContext): { destroy(): void } {
     ]);
     if (cancelled) return;
 
+    if (
+      (groupsResult.status === "rejected" && isUnauthorized(groupsResult.reason)) ||
+      (statusResult.status === "rejected" && isUnauthorized(statusResult.reason))
+    ) {
+      context.sessionExpired();
+      return;
+    }
+
     if (groupsResult.status === "rejected") {
       content.replaceChildren(
         errorBanner("Could not load group codes.", () => void load()),
@@ -51,7 +59,7 @@ export function renderDashboard(context: AdminContext): { destroy(): void } {
   }
 
   function groupsSection(
-    groups: Awaited<ReturnType<ReturnType<typeof api>["listGroups"]>>,
+    groups: GroupSummary[],
     status: StatusReport | null,
   ): HTMLElement {
     const section = el("section", "dashboard-section");
@@ -76,7 +84,6 @@ export function renderDashboard(context: AdminContext): { destroy(): void } {
       saveSelectedGroup(code);
       context.navigate(`/admin/configure?group=${encodeURIComponent(code)}`);
     });
-    create.type = "submit";
     newGroup.append(input, create);
     newGroup.addEventListener("submit", (event) => {
       event.preventDefault();

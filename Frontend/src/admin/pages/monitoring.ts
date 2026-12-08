@@ -1,6 +1,6 @@
 import type { AdminContext } from "../app.js";
 import type { LogEntry, LogLevel, StatusReport } from "../api-types.js";
-import { ApiError, api } from "../api.js";
+import { ApiError, api, isUnauthorized } from "../api.js";
 import { div, el, span } from "../../ui/dom.js";
 import {
   button,
@@ -76,6 +76,10 @@ export function renderMonitoring(context: AdminContext): { destroy(): void } {
         pollError = error instanceof Error ? error.message : "Could not reach the Server.";
       }
 
+      if (logsResult.status === "rejected" && isUnauthorized(logsResult.reason)) {
+        context.sessionExpired();
+        return;
+      }
       if (logsResult.status === "fulfilled") {
         logs = logsResult.value.logs;
       }
@@ -222,6 +226,7 @@ export function renderMonitoring(context: AdminContext): { destroy(): void } {
       }
     }
 
+    const cv = cvView(status);
     connectionsBody.replaceChildren(
       statusDot(
         status.matches.some((match) => match.observer.connected) ? "online" : "offline",
@@ -233,14 +238,14 @@ export function renderMonitoring(context: AdminContext): { destroy(): void } {
         status.totals.subscribers > 0 ? "online" : "disabled",
         `Overlays connected ${status.totals.subscribers}`,
       ),
-      statusDot(cvState(status), cvLabel(status)),
+      statusDot(cv.state, cv.label),
     );
 
-    const cv = status.components.cv;
+    const cvComponent = status.components.cv;
     connectionsBody.lastElementChild?.setAttribute(
       "title",
-      cv.enabled
-        ? `CV ${cv.status}; frames ${cv.framesSeen ?? "—"}; extraction ${cv.extractionLatencyMs ?? "—"} ms`
+      cvComponent.enabled
+        ? `CV ${cvComponent.status}; frames ${cvComponent.framesSeen ?? "—"}; extraction ${cvComponent.extractionLatencyMs ?? "—"} ms`
         : "CV is disabled.",
     );
 
@@ -339,29 +344,21 @@ export function renderMonitoring(context: AdminContext): { destroy(): void } {
   return { destroy };
 }
 
-function cvState(status: StatusReport): "online" | "offline" | "warning" | "disabled" {
-  switch (status.components.cv.status) {
-    case "disabled":
-      return "disabled";
-    case "loading":
-      return "warning";
-    case "ready":
-      return "online";
-    case "unreachable":
-      return "offline";
-  }
-}
-
-function cvLabel(status: StatusReport): string {
+function cvView(
+  status: StatusReport,
+): { state: "online" | "offline" | "warning" | "disabled"; label: string } {
   const cv = status.components.cv;
   switch (cv.status) {
     case "disabled":
-      return "CV disabled";
+      return { state: "disabled", label: "CV disabled" };
     case "loading":
-      return "CV loading";
+      return { state: "warning", label: "CV loading" };
     case "ready":
-      return "CV ready";
+      return {
+        state: "online",
+        label: `CV ready · ${cv.framesSeen ?? 0} frames · ${cv.extractionLatencyMs ?? "—"} ms`,
+      };
     case "unreachable":
-      return "CV unreachable";
+      return { state: "offline", label: "CV unreachable" };
   }
 }

@@ -1,5 +1,4 @@
 import { div, el, span } from "../../ui/dom.js";
-import type { Child } from "../../ui/dom.js";
 import { icon, type IconName } from "./icons.js";
 
 let fieldSeq = 0;
@@ -90,17 +89,6 @@ export function textField(options: TextFieldOptions): TextField {
 export function setFieldError(field: TextField, message: string | undefined): void {
   field.error.textContent = message ?? "";
   field.input.setAttribute("aria-invalid", String(Boolean(message)));
-}
-
-export function fieldError(
-  container: ParentNode,
-  key: string,
-  message: string,
-): void {
-  const node = container.querySelector<HTMLElement>(`[data-error="${cssEscape(key)}"]`);
-  if (node !== null) {
-    node.textContent = message;
-  }
 }
 
 export interface SegmentOption<T extends string | number> {
@@ -275,12 +263,4 @@ export function formatBytes(bytes: number | null): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-}
-
-export function appendChildren(parent: HTMLElement, children: Child[]): void {
-  parent.append(...children);
-}
-
-function cssEscape(value: string): string {
-  return value.replace(/["\\]/g, "\\$&");
 }

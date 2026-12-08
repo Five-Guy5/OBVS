@@ -19,6 +19,10 @@ export class ApiError extends Error {
   }
 }
 
+export function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
 const AUTH_ERROR = "Your admin key is missing or no longer valid.";
 
 export const realBackend: AdminBackend = {

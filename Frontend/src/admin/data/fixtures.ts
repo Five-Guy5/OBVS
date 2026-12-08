@@ -1,6 +1,7 @@
-import type { ProductionConfig, SeriesFormat, TeamId } from "@obvs/protocol";
+import type { ProductionConfig, TeamId } from "@obvs/protocol";
 
 import { ApiError } from "../api.js";
+import { winsNeeded } from "../state/urls.js";
 import type {
   AdminBackend,
   ConfigView,
@@ -158,7 +159,7 @@ export function createFixtureBackend(name: string): AdminBackend {
     async getConfig(groupCode) {
       await settle(name);
       const config = state.configs[groupCode];
-      return clone(config ?? defaultConfig(groupCode));
+      return clone(config ?? defaultConfigView(groupCode));
     },
 
     async saveConfig(groupCode, next) {
@@ -210,7 +211,7 @@ export function createFixtureBackend(name: string): AdminBackend {
 
     async exportConfig(groupCode) {
       await settle(name);
-      const config = state.configs[groupCode] ?? defaultConfig(groupCode);
+      const config = state.configs[groupCode] ?? defaultConfigView(groupCode);
       const body = {
         format: "obvs.production-config",
         version: 1,
@@ -256,8 +257,8 @@ export function createFixtureBackend(name: string): AdminBackend {
       if (map !== undefined) {
         map.winningTeamId = winningTeamId;
         series.wins = winsOf(series);
-        series.decided = series.wins[0] >= needed(series.seriesFormat) ||
-          series.wins[1] >= needed(series.seriesFormat);
+        series.decided = series.wins[0] >= winsNeeded(series.seriesFormat) ||
+          series.wins[1] >= winsNeeded(series.seriesFormat);
       }
       state.series[groupCode] = series;
       return clone(series);
@@ -340,13 +341,13 @@ function stateFor(name: string): FixtureState {
       updatedAt: NOW,
       production: clone(production),
     },
-    practice: defaultConfig("practice"),
+    practice: defaultConfigView("practice"),
   };
   if (name === "configure-saved") {
     configs["mst-losr"]!.production.playerNameOverrides = { p1: "Waffles", p9: "WAFFIES" };
   }
   if (name === "configure-default") {
-    configs["mst-losr"] = defaultConfig("mst-losr");
+    configs["mst-losr"] = defaultConfigView("mst-losr");
     groups[0]!.configUpdatedAt = null;
   }
   const maps = name === "series-decided"
@@ -411,6 +412,16 @@ function stateFor(name: string): FixtureState {
       extractionLatencyMs: null,
     };
   }
+  if (name === "monitoring-cv-ready") {
+    status.components.cv = {
+      reachable: true,
+      enabled: true,
+      modelsLoaded: true,
+      status: "ready",
+      framesSeen: 321,
+      extractionLatencyMs: 68,
+    };
+  }
   if (name === "monitoring-errors") {
     status.errors = errorLogs.filter((entry) => entry.level === "error");
   }
@@ -465,7 +476,7 @@ function statusFor(name: string): StatusReport {
   };
 }
 
-function defaultConfig(groupCode: string): ConfigView {
+function defaultConfigView(groupCode: string): ConfigView {
   return {
     groupCode,
     stored: false,
@@ -494,10 +505,6 @@ function winsOf(series: SeriesView): [number, number] {
     if (map.winningTeamId !== null) wins[map.winningTeamId] += 1;
   }
   return wins;
-}
-
-function needed(format: SeriesFormat): number {
-  return format === "BO5" ? 3 : format === "BO3" ? 2 : 1;
 }
 
 async function settle(name: string): Promise<void> {

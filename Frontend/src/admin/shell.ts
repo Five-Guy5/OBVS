@@ -38,7 +38,7 @@ export function renderShell(options: ShellOptions): Shell {
     options.groupCode === null ? "Select a group" : options.groupCode,
   );
   group.append(
-    span("sidebar-group-kicker", options.groupCode === null ? "GROUP" : "GROUP"),
+    span("sidebar-group-kicker", "GROUP"),
     groupLabel,
     icon("chevron", "sidebar-group-chevron"),
   );

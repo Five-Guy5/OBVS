@@ -2,7 +2,7 @@ import type { TeamId } from "@obvs/protocol";
 
 import type { AdminContext } from "../app.js";
 import type { ConfigView, SeriesView } from "../api-types.js";
-import { ApiError, api } from "../api.js";
+import { ApiError, api, isUnauthorized } from "../api.js";
 import { div, el, span } from "../../ui/dom.js";
 import {
   button,
@@ -18,7 +18,7 @@ import {
   toast,
 } from "../components/ui.js";
 import { previewFrame, type Preview } from "../components/preview.js";
-import { startingWinOptions, winsNeeded } from "../state/urls.js";
+import { clampStartingWins, startingWinOptions, winsNeeded } from "../state/urls.js";
 
 export function renderSeries(context: AdminContext): { destroy(): void } {
   const page = div("series-page");
@@ -53,6 +53,14 @@ export function renderSeries(context: AdminContext): { destroy(): void } {
     ]);
     if (cancelled) return;
 
+    if (
+      (seriesResult.status === "rejected" && isUnauthorized(seriesResult.reason)) ||
+      (configResult.status === "rejected" && isUnauthorized(configResult.reason))
+    ) {
+      context.sessionExpired();
+      return;
+    }
+
     if (seriesResult.status === "rejected") {
       content.replaceChildren(
         errorBanner("Could not load this group's Series.", () => void load()),
@@ -60,9 +68,16 @@ export function renderSeries(context: AdminContext): { destroy(): void } {
       return;
     }
 
-    series = seriesResult.value;
     config = configResult.status === "fulfilled" ? configResult.value : null;
-    startingWins = [...series.startingWins] as [number, number];
+    showSeries(seriesResult.value);
+  }
+
+  function showSeries(next: SeriesView): void {
+    series = next;
+    startingWins = clampStartingWins(
+      [...next.startingWins] as [number, number],
+      next.seriesFormat,
+    );
     renderPage();
   }
 
@@ -131,7 +146,8 @@ export function renderSeries(context: AdminContext): { destroy(): void } {
       const save = button("Save", () => {
         const value = result.value();
         const winningTeamId: TeamId | null = value === "draw" ? null : Number(value) as TeamId;
-        void editMap(index, winningTeamId);
+        const winner = value === "draw" ? "Draw" : tricode(winningTeamId as TeamId);
+        void confirmEdit(index, map.map || `Map ${index + 1}`, winner, winningTeamId);
       }, "btn btn-small");
       const remove = button("Delete", () => {
         void deleteMap(index, map.map || `Map ${index + 1}`);
@@ -196,13 +212,25 @@ export function renderSeries(context: AdminContext): { destroy(): void } {
     return column;
   }
 
+  async function confirmEdit(
+    index: number,
+    mapName: string,
+    winner: string,
+    winningTeamId: TeamId | null,
+  ): Promise<void> {
+    const confirmed = await confirmDialog(
+      "Correct map result?",
+      `Set ${mapName} to ${winner}.`,
+      "Correct result",
+    );
+    if (confirmed) await editMap(index, winningTeamId);
+  }
+
   async function editMap(index: number, winningTeamId: TeamId | null): Promise<void> {
     if (busy) return;
     busy = true;
     try {
-      series = await api().editMap(groupCode!, index, winningTeamId);
-      startingWins = [...series.startingWins] as [number, number];
-      renderPage();
+      showSeries(await api().editMap(groupCode!, index, winningTeamId));
       toast("Map result corrected.");
     } catch (error) {
       handleError(error, "Could not correct the map result.");
@@ -222,9 +250,7 @@ export function renderSeries(context: AdminContext): { destroy(): void } {
     if (!confirmed) return;
     busy = true;
     try {
-      series = await api().deleteMap(groupCode!, index);
-      startingWins = [...series.startingWins] as [number, number];
-      renderPage();
+      showSeries(await api().deleteMap(groupCode!, index));
       toast("Map result removed.");
     } catch (error) {
       handleError(error, "Could not remove the map result.");
@@ -244,8 +270,7 @@ export function renderSeries(context: AdminContext): { destroy(): void } {
       if (!confirmed) return;
     }
     try {
-      series = await api().startSeries(groupCode!, startingWins);
-      renderPage();
+      showSeries(await api().startSeries(groupCode!, startingWins));
       toast("New Series started.");
     } catch (error) {
       handleError(error, "Could not start the Series.");
@@ -262,9 +287,7 @@ export function renderSeries(context: AdminContext): { destroy(): void } {
     if (!confirmed) return;
     try {
       await api().deleteSeries(groupCode!);
-      series = await api().getSeries(groupCode!);
-      startingWins = [0, 0];
-      renderPage();
+      showSeries(await api().getSeries(groupCode!));
       toast("Series deleted.");
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {

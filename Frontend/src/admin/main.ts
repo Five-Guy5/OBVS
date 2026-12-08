@@ -1,7 +1,8 @@
 import "./styles/admin.css";
 import { AdminApp } from "./app.js";
-import { realBackend, setBackend } from "./api.js";
+import { api, realBackend, setBackend } from "./api.js";
 import { clearSession, getSession, saveSession } from "./session.js";
+import { renderLoginLoading } from "./pages/login.js";
 
 const root = document.getElementById("root");
 
@@ -25,6 +26,15 @@ async function start(): Promise<void> {
     }
   } else {
     setBackend(realBackend);
+    const session = getSession();
+    if (session !== null) {
+      root!.replaceChildren(renderLoginLoading());
+      try {
+        await api().validateKey(session.key);
+      } catch {
+        clearSession();
+      }
+    }
   }
 
   new AdminApp(root!, fixture).start();

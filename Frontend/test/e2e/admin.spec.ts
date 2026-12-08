@@ -175,6 +175,8 @@ test("admin panel end-to-end", async ({ page, request }, testInfo) => {
   const mapRow = page.locator(".map-row").first();
   await mapRow.locator('.segment:has-text("BRV")').click();
   await mapRow.locator('button:has-text("Save")').click();
+  const correct = page.locator("dialog.admin-dialog").filter({ hasText: "Correct map result?" });
+  await correct.locator('button:has-text("Correct result")').click();
   await expect(page.locator(".admin-toast").filter({ hasText: "Map result corrected." })).toBeVisible();
   await expect.poll(async () => (await json(request, "/groups/e2e-group/series")).wins).toEqual([0, 1]);
 

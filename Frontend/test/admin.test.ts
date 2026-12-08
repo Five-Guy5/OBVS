@@ -6,8 +6,18 @@ import type { ProductionConfig } from "@obvs/protocol";
 import { createFixtureBackend, fixtureNeedsLogin } from "../src/admin/data/fixtures.js";
 import { diffPaths } from "../src/admin/state/diff.js";
 import { appendSample, linePoints } from "../src/admin/state/history.js";
-import { startingWinOptions, overlayUrl, previewUrl, winsNeeded } from "../src/admin/state/urls.js";
-import { errorsFromDetails, validateProduction } from "../src/admin/state/validation.js";
+import {
+  clampStartingWins,
+  startingWinOptions,
+  overlayUrl,
+  previewUrl,
+  winsNeeded,
+} from "../src/admin/state/urls.js";
+import {
+  errorSummary,
+  errorsFromDetails,
+  validateProduction,
+} from "../src/admin/state/validation.js";
 import type { StatusReport } from "../src/admin/api-types.js";
 
 const DEFAULT_PRODUCTION: ProductionConfig = {
@@ -39,6 +49,8 @@ describe("admin URL builders", () => {
     assert.deepEqual(startingWinOptions("BO1"), [0]);
     assert.deepEqual(startingWinOptions("BO3"), [0, 1]);
     assert.deepEqual(startingWinOptions("BO5"), [0, 1, 2]);
+    assert.deepEqual(clampStartingWins([2, 1], "BO1"), [0, 0]);
+    assert.deepEqual(clampStartingWins([2, 1], "BO3"), [1, 1]);
   });
 });
 
@@ -55,6 +67,8 @@ describe("admin validation", () => {
     const errors = validateProduction(invalid);
     assert.equal(errors["tournament.name"], "Enter 1–64 characters.");
     assert.equal(errors["teams.0.tricode"], "Use 1–5 letters or digits.");
+    assert.match(errorSummary(errors), /Tournament name: Enter 1/);
+    assert.match(errorSummary(errors), /Team 1 tricode: Use 1/);
 
     assert.deepEqual(errorsFromDetails([
       "teams[0].name: must be 1-64 printable characters.",
