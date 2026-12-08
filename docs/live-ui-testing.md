@@ -65,6 +65,10 @@ Terminal B:
 npm run dev -w @obvs/frontend -- --host 127.0.0.1 --port 5173
 ```
 
+Open the admin panel at `http://127.0.0.1:5173/admin` (any username, password from `OBVS_ADMIN_KEY`).
+Admin fixtures and the full fixture catalogue are documented in `docs/admin.md`; the admin gallery is
+`Frontend/test-results/admin/index.html`.
+
 Open these URLs in a normal browser first. The page is a transparent 1920x1080 canvas; a browser shows it on white.
 
 - `http://127.0.0.1:5173/live?fixture=live`
@@ -110,7 +114,10 @@ http://127.0.0.1:5173/timeout?groupCode=YOUR_GROUP
 http://127.0.0.1:5173/autoswitch?groupCode=YOUR_GROUP
 ```
 
-For a remote server, append `&server=ws://SERVER:3001`. Use `wss://` when the page is HTTPS.
+The overlay default is same-origin `ws(s)://<page-host>/broadcast`. Vite proxies that path to
+`ws://127.0.0.1:3001`; the built Server-hosted pages use the admin server's `/broadcast` gateway.
+For a static-hosted overlay on another origin, append `&server=wss://SERVER/broadcast` (or
+`ws://SERVER:3001` only for local HTTP).
 
 Check:
 

@@ -44,7 +44,12 @@ npm test
 npm run build
 npm run typecheck
 npm run test:ui
+npm run test:e2e -w @obvs/frontend
 ```
+
+The E2E suite serves the built Frontend, so run `npm run build` first. Review the overlay gallery
+at `Frontend/test-results/ui/index.html` and the admin gallery at
+`Frontend/test-results/admin/index.html`.
 
 The first time you run the UI checks, install the browser once with `npx playwright install chromium`.
 
