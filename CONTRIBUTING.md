@@ -43,6 +43,7 @@ npm install
 npm test
 npm run build
 npm run typecheck
+npm run typecheck:playwright -w @obvs/frontend
 npm run test:ui
 npm run test:e2e -w @obvs/frontend
 ```
