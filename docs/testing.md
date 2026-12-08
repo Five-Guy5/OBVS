@@ -24,6 +24,14 @@ If every Playwright test fails before rendering, check the first error in `Front
 npm run test:ui -w @obvs/frontend -- --reporter=list test/visual/pages.spec.ts
 ```
 
+If port `4175` is occupied by a stale test server:
+
+```powershell
+Get-NetTCPConnection -LocalPort 4175 -ErrorAction SilentlyContinue
+# Stop the reported owning process only after confirming it is a leftover Vite process.
+Stop-Process -Id <OwningProcess>
+```
+
 ## Unit and integration tests
 
 - `Protocol/test` — protocol fixtures and version gates.
