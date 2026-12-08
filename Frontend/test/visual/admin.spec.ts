@@ -85,6 +85,32 @@ for (const testCase of ADMIN_CASES) {
   }
 }
 
+test("configure starting-side toggle flips the other team", async ({ page }) => {
+  await page.goto("/admin/configure?fixture=configure-saved&group=mst-losr");
+  await page.locator(".teams-grid").waitFor();
+  const teams = page.locator(".team-column");
+  const team1 = teams.nth(0);
+  const team2 = teams.nth(1);
+
+  await expect(team1.locator('.segment:has-text("Attack")')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(team2.locator('.segment:has-text("Defense")')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await team2.locator('.segment:has-text("Attack")').click();
+  await expect(team1.locator('.segment:has-text("Defense")')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(team2.locator('.segment:has-text("Attack")')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 test("monitoring CV metrics are visible, not only a tooltip", async ({ page }) => {
   await page.goto("/admin/monitoring?fixture=monitoring-cv-ready");
   await expect(page.locator(".status-pill").filter({ hasText: "CV ready" })).toContainText(
