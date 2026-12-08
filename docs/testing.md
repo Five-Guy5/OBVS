@@ -53,6 +53,50 @@ Covers:
 - Series end-map recording, correction, deletion, Match-removal persistence, new Series with starting wins, Series deletion
 - Overlays URLs/previews
 
+## Manual admin/config/series flow (PowerShell)
+
+Start from the repository root after `npm install` and `Copy-Item .env.example .env`, with the local values from `README.md`.
+
+Terminal 1:
+
+```powershell
+npm run build -w @obvs/protocol
+npm run dev -w @obvs/server
+```
+
+Terminal 2:
+
+```powershell
+npm run dev -w @obvs/frontend -- --host 127.0.0.1 --port 5173
+```
+
+Open `http://127.0.0.1:5173/admin`, sign in with any username and `local-admin-key`, then:
+
+1. Create group `obvs-demo` from Dashboard; save team names/tricodes and a BO3 format in Configure.
+2. Open the fixture screens listed above and check the rendered layout at 1920×1080, 1440×900, and 1280×800.
+3. Start the Client settings window in Terminal 3, save `ws://127.0.0.1:3000`, `obvs-demo`, any display name, blank auth key, `http://127.0.0.1:3002`, and `local-admin-key`; click **Connect**.
+4. Confirm Dashboard/Monitoring show the Observer and active Match. Without GEP, the overlay waits for game data.
+5. Record a map and test Series editing:
+
+```powershell
+$headers = @{ Authorization = "Bearer local-admin-key" }
+Invoke-RestMethod -Method Post `
+  -Uri "http://127.0.0.1:3002/groups/obvs-demo/end-map" `
+  -Headers $headers
+```
+
+Open `http://127.0.0.1:5173/admin/series?group=obvs-demo`. The recorded map row can be corrected (confirm), deleted (confirm), and used as a starting-win Series via New Series. Delete Series should clear it.
+
+6. In Configure → Format, export JSON, create a second group `obvs-copy`, import the file, review the diff, and apply. Change a field in `obvs-copy` and confirm `obvs-demo` did not change. Import a file containing `{"format":"wrong"}` and confirm the rejection dialog and unchanged config.
+7. Check the same-origin production hosting:
+
+```powershell
+npm run build
+npm start -w @obvs/server
+```
+
+Open `http://127.0.0.1:3002/admin` and `http://127.0.0.1:3002/live?groupCode=obvs-demo`. The overlay uses same-origin `/broadcast`; the admin server proxies it to Broadcast. With `OBVS_ALLOW_INSECURE_URL=1`, the Client can use `ws://127.0.0.1:3002/ingest` and admin URL `http://127.0.0.1:3002`.
+
 ## Manual Windows checklist
 
 1. Start the Server and Vite Frontend; open `/admin` and log in with any username + `OBVS_ADMIN_KEY`.
