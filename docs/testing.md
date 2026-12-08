@@ -5,17 +5,24 @@
 From the repository root after `npm install`:
 
 ```powershell
+npx playwright install chromium   # one time
 npm test
 npm run typecheck
 npm run typecheck:playwright -w @obvs/frontend
 npm run build
-npm run test:ui -w @obvs/frontend
-npm run test:e2e -w @obvs/frontend
+npm run test:ui
+npm run test:e2e
 ```
 
 The E2E suite starts its own Server on ports `3200–3202`, uses a temporary data directory, and serves the built Frontend. Run `npm run build` first.
 
 Playwright is a Frontend dev dependency. If `typecheck:playwright`, `test:ui`, or `test:e2e` reports a missing `@playwright/test`, run `npm install` (without `--omit=dev`) and install the browser once with `npx playwright install chromium`.
+
+If every Playwright test fails before rendering, check the first error in `Frontend/playwright-report/index.html` or run one spec with `--reporter=list`. The usual causes are a missing Chromium install, port `4175` already in use, or Vite failing to start; the tests themselves are not 115 independent UI failures in that case.
+
+```powershell
+npm run test:ui -w @obvs/frontend -- --reporter=list test/visual/pages.spec.ts
+```
 
 ## Unit and integration tests
 

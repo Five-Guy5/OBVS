@@ -115,15 +115,21 @@ npm start -w @obvs/server
 
 Open `http://127.0.0.1:3002/admin` and `http://127.0.0.1:3002/live?groupCode=obvs-demo`. The Server serves the admin panel, overlay pages, API, and `/broadcast` and `/ingest` WebSockets from one origin.
 
-**Verification:**
+**Verification:** install the Playwright browser once:
+
+```powershell
+npx playwright install chromium
+```
+
+Then run:
 
 ```powershell
 npm test
 npm run typecheck
 npm run typecheck:playwright -w @obvs/frontend
 npm run build
-npm run test:ui -w @obvs/frontend
-npm run test:e2e -w @obvs/frontend
+npm run test:ui
+npm run test:e2e
 ```
 
 The admin screenshot gallery is written to `Frontend/test-results/admin/index.html`; the overlay gallery is `Frontend/test-results/ui/index.html`. The E2E suite starts its own Server on ports `3200–3202` and uses the built Frontend.
