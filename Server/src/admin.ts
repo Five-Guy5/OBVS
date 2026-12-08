@@ -800,27 +800,38 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 
   const chunks: Buffer[] = [];
   let size = 0;
+  let oversized = false;
+  // Drain a bounded excess so an ordinary oversized upload receives the 413
+  // instead of an ECONNRESET while it is still writing.
+  const maxDrain = MAX_BODY_BYTES + 16 * 1024 * 1024;
 
   try {
     for await (const chunk of request as AsyncIterable<Buffer>) {
       size += chunk.length;
 
       if (size > MAX_BODY_BYTES) {
-        const limit = `${MAX_BODY_BYTES / 1024} KiB`;
-        throw new HttpError(413, `The body must be at most ${limit}.`, undefined, {
-          Connection: "close",
-        });
+        oversized = true;
+        if (size > maxDrain) {
+          request.destroy();
+          break;
+        }
+        continue;
       }
 
       chunks.push(chunk);
     }
-  } catch (error) {
-    if (error instanceof HttpError) {
-      throw error;
+  } catch {
+    if (!oversized) {
+      // The client went away mid-upload; that is its problem, not a server error.
+      throw new HttpError(400, "The request body was cut off.");
     }
+  }
 
-    // The client went away mid-upload; that is its problem, not a server error.
-    throw new HttpError(400, "The request body was cut off.");
+  if (oversized) {
+    const limit = `${MAX_BODY_BYTES / 1024} KiB`;
+    throw new HttpError(413, `The body must be at most ${limit}.`, undefined, {
+      Connection: "close",
+    });
   }
 
   try {

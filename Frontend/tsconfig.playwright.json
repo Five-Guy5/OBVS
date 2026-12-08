@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.ui.json",
+  "include": [
+    "test/visual",
+    "test/e2e",
+    "playwright.config.ts",
+    "playwright.e2e.config.ts"
+  ]
+}

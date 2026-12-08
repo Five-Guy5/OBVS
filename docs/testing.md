@@ -7,12 +7,15 @@ From the repository root after `npm install`:
 ```powershell
 npm test
 npm run typecheck
+npm run typecheck:playwright -w @obvs/frontend
 npm run build
 npm run test:ui -w @obvs/frontend
 npm run test:e2e -w @obvs/frontend
 ```
 
 The E2E suite starts its own Server on ports `3200–3202`, uses a temporary data directory, and serves the built Frontend. Run `npm run build` first.
+
+Playwright is a Frontend dev dependency. If `typecheck:playwright`, `test:ui`, or `test:e2e` reports a missing `@playwright/test`, run `npm install` (without `--omit=dev`) and install the browser once with `npx playwright install chromium`.
 
 ## Unit and integration tests
 

@@ -54,6 +54,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Typecheck Playwright suites
+        run: npm run typecheck:playwright -w @obvs/frontend
+
       - name: UI render tests
         run: npm run test:ui
 

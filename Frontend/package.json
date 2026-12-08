@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.ui.json --noEmit",
+    "typecheck:playwright": "tsc -p tsconfig.playwright.json --noEmit",
     "dev": "vite",
     "preview": "vite preview",
     "test": "tsx --test test/*.test.ts",

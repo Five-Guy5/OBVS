@@ -3,11 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": [
-    "test/visual",
-    "test/e2e",
-    "test/admin.test.ts",
-    "playwright.config.ts",
-    "playwright.e2e.config.ts"
-  ]
+  "include": ["test/admin.test.ts"]
 }

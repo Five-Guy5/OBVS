@@ -120,6 +120,7 @@ Open `http://127.0.0.1:3002/admin` and `http://127.0.0.1:3002/live?groupCode=obv
 ```powershell
 npm test
 npm run typecheck
+npm run typecheck:playwright -w @obvs/frontend
 npm run build
 npm run test:ui -w @obvs/frontend
 npm run test:e2e -w @obvs/frontend
