@@ -14,6 +14,7 @@ import { Observability } from "../src/observability.js";
 import { MatchRegistry } from "../src/registry.js";
 import { buildStatus, type StatusReport } from "../src/status.js";
 import { GroupStore } from "../src/store.js";
+import { ingestSequence } from "../../Protocol/test/fixtures/index.js";
 
 const ADMIN_KEY = "admin-secret";
 const SERVER_KEY = "server-secret";
@@ -293,6 +294,49 @@ describe("admin status API", () => {
 
   it("returns 404 when a group has no uploaded Client log", async () => {
     assert.equal((await call("/groups/status_missing/client-logs")).status, 404);
+  });
+});
+
+describe("status admin data", () => {
+  it("includes team identity, roster, and series summary for the selected group", () => {
+    const registry = new MatchRegistry();
+    const store = new GroupStore(null, DEFAULT_PRODUCTION);
+    const claim = registry.claim("status_admin", {
+      name: "Observer",
+      clientVersion: "0.1.0",
+      connectedAt: "2026-01-01T00:00:00Z",
+    });
+    assert.ok(claim.ok);
+    for (const event of ingestSequence) claim.match.append(event);
+    store.setProduction("status_admin", {
+      ...DEFAULT_PRODUCTION,
+      teams: [
+        { ...DEFAULT_PRODUCTION.teams[0], name: "Missouri S&T", tricode: "MST" },
+        { ...DEFAULT_PRODUCTION.teams[1], name: "Loser Gaming", tricode: "LOSR" },
+      ],
+    });
+    store.updateSeries("status_admin", () => ({
+      number: 1,
+      startedAt: "2026-01-01T00:00:00Z",
+      maps: [{ key: "map-1", map: "Haven", winningTeamId: 0, endedAt: "2026-01-01T01:00:00Z" }],
+      closedKeys: [],
+    }));
+
+    const status = buildStatus(
+      registry,
+      new Observability(),
+      DEFAULT_CAPABILITIES,
+      undefined,
+      store,
+    );
+    const match = status.matches[0];
+
+    assert.ok(match);
+    assert.deepEqual(match.teams.map((team) => team.tricode), ["MST", "LOSR"]);
+    assert.equal(match.teams[0]?.name, "Missouri S&T");
+    assert.ok(match.roster.length > 0);
+    assert.ok(match.roster.every((player) => player.puuid.length > 0));
+    assert.deepEqual(match.series, { wins: [1, 0], decided: true });
   });
 });
 

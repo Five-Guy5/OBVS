@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import {
   createServer,
   type IncomingMessage,
@@ -7,11 +7,12 @@ import {
   type Server,
   type ServerResponse,
 } from "node:http";
+import { extname, resolve, sep } from "node:path";
 
 import { PROTOCOL_VERSION, type CapabilityAdvertisement, type TeamId } from "@obvs/protocol";
 
 import type { Broadcaster } from "./broadcast.js";
-import { DEFAULT_ADMIN_PORT, type ServerConfig } from "./config.js";
+import { DEFAULT_ADMIN_PORT, DEFAULT_BROADCAST_PORT, type ServerConfig } from "./config.js";
 import { LogonLimiter } from "./ingest.js";
 import { constantTimeEqual, GROUP_CODE_PATTERN } from "./logon.js";
 import { Observability, type LogLevel } from "./observability.js";
@@ -25,12 +26,12 @@ import type { MatchRegistry } from "./registry.js";
 import {
   editMapWinner,
   removeMapResult,
-  seriesIdOf,
-  seriesState,
+  savedSeriesState,
   winsNeeded,
 } from "./series.js";
 import { buildStatus } from "./status.js";
 import { StoreFullError, type GroupStore } from "./store.js";
+import { attachUpgradeProxy } from "./ws-proxy.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
@@ -47,6 +48,30 @@ const LOGO_TYPES = {
   "image/webp": "webp",
 } as const;
 const LOG_LEVELS: ReadonlySet<LogLevel> = new Set(["info", "warn", "error"]);
+const OVERLAY_ROUTES: ReadonlySet<string> = new Set([
+  "/live",
+  "/leaderboard",
+  "/agent-select",
+  "/timeout",
+  "/autoswitch",
+]);
+const STATIC_ROUTES = ["/static/", "/fonts/", "/assets/"] as const;
+const MIME_TYPES: Readonly<Record<string, string>> = {
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".map": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".txt": "text/plain; charset=utf-8",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+};
+const IMMUTABLE = "public, max-age=31536000, immutable";
 
 interface Reply {
   status: number;
@@ -91,9 +116,21 @@ export function startAdminServer(
         registry,
         observability,
         config.capabilities,
+        config.frontendDir ?? null,
         broadcaster,
       );
     });
+
+    // Both standalone WS servers stay available; the public origin mirrors them
+    // on fixed paths so overlays and a remote Client need no second public port.
+    attachUpgradeProxy(server, [
+      {
+        path: "/broadcast",
+        host: internalHost(config.host),
+        port: config.broadcastPort ?? DEFAULT_BROADCAST_PORT,
+      },
+      { path: "/ingest", host: internalHost(config.host), port: config.port },
+    ]);
 
     server.headersTimeout = HEADERS_TIMEOUT_MS;
     server.requestTimeout = REQUEST_TIMEOUT_MS;
@@ -118,6 +155,7 @@ async function handleRequest(
   registry: MatchRegistry,
   observability: Observability,
   capabilities: CapabilityAdvertisement,
+  frontendDir: string | null,
   broadcaster?: Broadcaster,
 ): Promise<void> {
   const ip = request.socket.remoteAddress ?? "unknown";
@@ -134,9 +172,18 @@ async function handleRequest(
     return;
   }
 
+  // The admin app, overlay pages, and their static files are public. API paths
+  // still pass through the key check below.
+  const staticResult = staticReply(method, path, frontendDir);
+  if (staticResult !== null) {
+    send(response, staticResult);
+    return;
+  }
+
   const auth = authenticate(request, adminKey);
   const { origin } = request.headers;
-  const originAllowed = origin === undefined || allowedOrigins.includes(origin);
+  const originAllowed =
+    origin === undefined || allowedOrigins.includes(origin) || isSameOrigin(origin, request);
   let reply: Reply;
 
   try {
@@ -234,7 +281,7 @@ async function route(
     allowMethods(method, ["GET"]);
     return {
       status: 200,
-      body: buildStatus(registry, observability, capabilities, broadcaster),
+      body: buildStatus(registry, observability, capabilities, broadcaster, store),
     };
   }
 
@@ -490,26 +537,18 @@ function seriesView(store: GroupStore, groupCode: string) {
   const series = store.series(groupCode);
   const seriesFormat = store.production(groupCode).seriesFormat;
   const maps = series?.maps ?? [];
-  const seriesId = seriesIdOf(groupCode, series);
   const startingWins = series?.startingWins ?? [0, 0];
-  const { wins, decided } = seriesState(
-    seriesId,
-    maps,
-    seriesFormat,
-    null,
-    [],
-    startingWins,
-  );
+  const state = savedSeriesState(groupCode, series, seriesFormat);
 
   return {
     groupCode,
     seriesFormat,
-    seriesId,
+    seriesId: state.seriesId,
     number: series?.number ?? 1,
     startedAt: series?.startedAt ?? null,
     startingWins,
-    wins,
-    decided,
+    wins: state.wins,
+    decided: state.decided,
     maps: maps.map(({ map, winningTeamId, endedAt }) => ({ map, winningTeamId, endedAt })),
   };
 }
@@ -576,6 +615,108 @@ function authenticate(request: IncomingMessage, adminKey: string): "ok" | "missi
   return scheme?.toLowerCase() === "bearer" && key !== undefined && constantTimeEqual(adminKey, key)
     ? "ok"
     : "wrong";
+}
+
+/** Fixed local target for the public upgrade paths. */
+function internalHost(host: string | undefined): string {
+  if (host === undefined || host === "" || host === "0.0.0.0") {
+    return "127.0.0.1";
+  }
+  return host === "::" ? "::1" : host;
+}
+
+/**
+ * Public admin/overlay shell and static files. API paths are deliberately absent,
+ * so they still go through the admin-key check.
+ */
+function staticReply(method: string, path: string, frontendDir: string | null): Reply | null {
+  const normalized = path.replace(/\/+$/, "") || "/";
+
+  if (normalized === "/") {
+    return { status: 302, headers: { Location: "/admin" } };
+  }
+  if (normalized === "/admin.html") {
+    return { status: 302, headers: { Location: "/admin" } };
+  }
+
+  const admin = normalized === "/admin" || normalized.startsWith("/admin/");
+  const overlay = OVERLAY_ROUTES.has(normalized);
+  const staticPath = STATIC_ROUTES.find((prefix) => path.startsWith(prefix));
+
+  if (!admin && !overlay && staticPath === undefined) {
+    return null;
+  }
+  if (method !== "GET") {
+    return { status: 405, headers: { Allow: "GET" } };
+  }
+  if (frontendDir === null) {
+    return missingBuild();
+  }
+
+  if (admin) {
+    return htmlReply(frontendDir, "admin.html");
+  }
+  if (overlay) {
+    return htmlReply(frontendDir, "index.html");
+  }
+
+  return fileReply(frontendDir, path.slice(1));
+}
+
+function htmlReply(frontendDir: string, file: string): Reply {
+  return serveFile(frontendDir, file, "no-store") ?? missingBuild();
+}
+
+function fileReply(frontendDir: string, relative: string): Reply {
+  return serveFile(frontendDir, relative, IMMUTABLE) ??
+    { status: 404, body: { error: "No such file." } };
+}
+
+/** Null when missing; path traversal and directories never resolve to a file. */
+function serveFile(frontendDir: string, relative: string, cache: string): Reply | null {
+  const root = resolve(frontendDir);
+  const file = resolve(root, relative);
+
+  if (file !== root && !file.startsWith(root + sep)) {
+    return null;
+  }
+
+  try {
+    if (!statSync(file).isFile()) {
+      return null;
+    }
+
+    return {
+      status: 200,
+      binary: readFileSync(file),
+      headers: {
+        "Content-Type": MIME_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
+        "Cache-Control": cache,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+function missingBuild(): Reply {
+  return {
+    status: 503,
+    text: "The Frontend build is missing. Run npm run build -w @obvs/frontend.",
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  };
+}
+
+/** Same host counts as same origin; no CORS header is needed for it. */
+function isSameOrigin(origin: string, request: IncomingMessage): boolean {
+  try {
+    const forwarded = request.headers["x-forwarded-host"];
+    const forwardedHost = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+    const host = forwardedHost?.split(",")[0]?.trim() || request.headers.host;
+    return host !== undefined && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 function assetReply(store: GroupStore, groupCode: string, name: string): Reply {
@@ -659,27 +800,38 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 
   const chunks: Buffer[] = [];
   let size = 0;
+  let oversized = false;
+  // Drain a bounded excess so an ordinary oversized upload receives the 413
+  // instead of an ECONNRESET while it is still writing.
+  const maxDrain = MAX_BODY_BYTES + 16 * 1024 * 1024;
 
   try {
     for await (const chunk of request as AsyncIterable<Buffer>) {
       size += chunk.length;
 
       if (size > MAX_BODY_BYTES) {
-        const limit = `${MAX_BODY_BYTES / 1024} KiB`;
-        throw new HttpError(413, `The body must be at most ${limit}.`, undefined, {
-          Connection: "close",
-        });
+        oversized = true;
+        if (size > maxDrain) {
+          request.destroy();
+          break;
+        }
+        continue;
       }
 
       chunks.push(chunk);
     }
-  } catch (error) {
-    if (error instanceof HttpError) {
-      throw error;
+  } catch {
+    if (!oversized) {
+      // The client went away mid-upload; that is its problem, not a server error.
+      throw new HttpError(400, "The request body was cut off.");
     }
+  }
 
-    // The client went away mid-upload; that is its problem, not a server error.
-    throw new HttpError(400, "The request body was cut off.");
+  if (oversized) {
+    const limit = `${MAX_BODY_BYTES / 1024} KiB`;
+    throw new HttpError(413, `The body must be at most ${limit}.`, undefined, {
+      Connection: "close",
+    });
   }
 
   try {

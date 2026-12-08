@@ -65,6 +65,10 @@ Terminal B:
 npm run dev -w @obvs/frontend -- --host 127.0.0.1 --port 5173
 ```
 
+Open the admin panel at `http://127.0.0.1:5173/admin` (any username, password from `OBVS_ADMIN_KEY`).
+Admin fixtures and the full fixture catalogue are documented in `docs/admin.md`; the admin gallery is
+`Frontend/test-results/admin/index.html`.
+
 Open these URLs in a normal browser first. The page is a transparent 1920x1080 canvas; a browser shows it on white.
 
 - `http://127.0.0.1:5173/live?fixture=live`
@@ -110,7 +114,10 @@ http://127.0.0.1:5173/timeout?groupCode=YOUR_GROUP
 http://127.0.0.1:5173/autoswitch?groupCode=YOUR_GROUP
 ```
 
-For a remote server, append `&server=ws://SERVER:3001`. Use `wss://` when the page is HTTPS.
+The overlay default is same-origin `ws(s)://<page-host>/broadcast`. Vite proxies that path to
+`ws://127.0.0.1:3001`; the built Server-hosted pages use the admin server's `/broadcast` gateway.
+For a static-hosted overlay on another origin, append `&server=wss://SERVER/broadcast` (or
+`ws://SERVER:3001` only for local HTTP).
 
 Check:
 
@@ -147,12 +154,10 @@ The server computes phase times from `round`/`spike` events (30s buy, 45s first 
 
 ### Team identity and custom-game end
 
-Set `OBVS_ADMIN_KEY` in the Server environment (and optionally `OBVS_ADMIN_PORT`). In the Client
-settings window, enter the same admin key and the config API URL, save, then use **Team identity**
-to load, edit, and save each team's name, tricode, and logo. The logo button uploads a local
-PNG/JPEG/WebP under 2 MB; the Server returns a public immutable URL that the overlay loads. The
-**Series** section saves BO1/BO3/BO5 and can start a new Series with each team's existing map wins;
-the format controls whether the topbar shows 1, 2, or 3 pips per team.
+Set `OBVS_ADMIN_KEY` in the Server environment (and optionally `OBVS_ADMIN_PORT`). Open the
+browser Config Panel at `/admin` to edit team name/tricode/logo, Series format, Series results,
+and production configuration. The Client settings window no longer exposes Team identity or
+Series; it keeps the Config API URL and admin key for Match recovery only.
 
 For a custom game, let GEP run through `round_phase=game_end`. The Client waits two seconds for
 the final `match_score`, then records the map. If the final screen is reached without an automatic

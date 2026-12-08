@@ -339,9 +339,9 @@ game, expect the following:
 - The combat countdown uses 99 seconds because GEP reports the transition about one second
   after the in-game clock starts.
 
-Team names, tricodes, and logos are edited in the Client settings window under **Team
-identity**. The admin key and config URL are in the same window; logo uploads use a file
-picker and are served by the admin HTTP server.
+Team names, tricodes, logos, Series format, and Series results are edited in the browser
+Config Panel at `/admin`. The Client settings window keeps only the Config API URL and admin
+key used for Match recovery.
 
 If a startup logon reports `Match Secret rejected or missing`, an older Client instance or
 Match still holds the group code. The Client automatically retries a stale stored secret and,

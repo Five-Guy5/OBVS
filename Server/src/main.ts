@@ -48,7 +48,10 @@ try {
       observability,
       broadcaster,
     );
-    console.log(`OBVS config API listening on ${host}:${portOf(admin)}`);
+    console.log(
+      `OBVS admin UI listening on ${host}:${portOf(admin)} ` +
+        "(/admin, /live, /broadcast, /ingest)",
+    );
   } else {
     console.log("OBVS config API off (set OBVS_ADMIN_KEY to enable it)");
   }

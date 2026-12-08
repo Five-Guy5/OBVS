@@ -38,6 +38,13 @@ jobs:
       - name: Build frontend
         run: npm run build -w @obvs/frontend
 
+      - name: Verify admin fixtures are dev-only
+        run: |
+          if grep -R "Fixture Admin" Frontend/dist/static; then
+            echo "Admin fixture code leaked into the production build"
+            exit 1
+          fi
+
       - name: Build client
         run: npm run build -w @obvs/client
 
@@ -47,5 +54,11 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Typecheck Playwright suites
+        run: npm run typecheck:playwright -w @obvs/frontend
+
       - name: UI render tests
         run: npm run test:ui
+
+      - name: Admin E2E
+        run: npm run test:e2e -w @obvs/frontend

@@ -3,6 +3,7 @@ dist/
 coverage/
 test-results/
 playwright-report/
+playwright-e2e-report/
 *.log
 gep-capture.jsonl
 # Saved group config and Series from local server runs
