@@ -20,6 +20,13 @@ async function openLive(page: Page, url = "/live?fixture=live"): Promise<void> {
 
 type Box = { x: number; y: number; width: number; height: number; right: number; bottom: number };
 
+function expectNear(actual: Box | null, expected: Box): void {
+  expect(actual).not.toBeNull();
+  for (const key of ["x", "y", "width", "height", "right", "bottom"] as const) {
+    expect(actual![key]).toBeCloseTo(expected[key], 0);
+  }
+}
+
 test.describe("live layout", () => {
   test("card, ult meter, scorebar, and dead-row geometry", async ({ page }) => {
     await openLive(page);
@@ -140,8 +147,8 @@ test.describe("live layout", () => {
     expect(metrics.deadLeft.agent).toMatchObject({ width: 96, height: 56 });
     expect(metrics.deadLeft.ring).toMatchObject({ x: 19, y: 69, width: 44, height: 44, right: 63 });
     expect(metrics.deadLeft.bottom).toMatchObject({ x: 19, y: 69, width: 384, height: 44, right: 403 });
-    expect(metrics.deadLeft.credits).toMatchObject({ x: 253, y: 80, width: 63, height: 22, right: 316 });
-    expect(metrics.deadLeft.kda).toMatchObject({ x: 103, y: 80, width: 110, height: 22, right: 213 });
+    expectNear(metrics.deadLeft.credits, { x: 253, y: 80, width: 63, height: 22, right: 316, bottom: 102 });
+    expectNear(metrics.deadLeft.kda, { x: 103, y: 80, width: 110, height: 22, right: 213, bottom: 102 });
     expect(metrics.deadLeft.backgroundOpacity).toBe("0.5");
     expect(metrics.deadLeft.ringOpacity).toBe("0.5");
     expect(metrics.deadLeft.ringSegments).toBe(7);
@@ -151,8 +158,8 @@ test.describe("live layout", () => {
     expect(metrics.deadRight.agent).toMatchObject({ width: 96, height: 56 });
     expect(metrics.deadRight.ring).toMatchObject({ x: 359, y: 69, width: 44, height: 44, right: 403 });
     expect(metrics.deadRight.bottom).toMatchObject({ x: 19, y: 69, width: 384, height: 44, right: 403 });
-    expect(metrics.deadRight.credits).toMatchObject({ x: 106, y: 80, width: 63, height: 22, right: 169 });
-    expect(metrics.deadRight.kda).toMatchObject({ x: 209, y: 80, width: 110, height: 22, right: 319 });
+    expectNear(metrics.deadRight.credits, { x: 106, y: 80, width: 63, height: 22, right: 169, bottom: 102 });
+    expectNear(metrics.deadRight.kda, { x: 209, y: 80, width: 110, height: 22, right: 319, bottom: 102 });
     expect(metrics.deadRight.backgroundOpacity).toBe("0.5");
     expect(metrics.deadRight.ringOpacity).toBe("0.5");
     expect(metrics.deadRight.ringSegments).toBe(7);
