@@ -16,8 +16,8 @@ The admin port is the public web origin in production. It serves `Frontend/dist`
 
 The admin HTTP server handles upgrades on two fixed paths:
 
-- `/broadcast` → `127.0.0.1:<OBVS_BROADCAST_PORT>`
-- `/ingest` → `127.0.0.1:<OBVS_PORT>`
+- `/broadcast` → the internal `OBVS_HOST:OBVS_BROADCAST_PORT`
+- `/ingest` → the internal `OBVS_HOST:OBVS_PORT`
 
 The overlay's default Broadcast URL is `ws(s)://<page-origin>/broadcast`. Vite development proxies the same path to `ws://127.0.0.1:3001`. This keeps overlay pages and Broadcast on one origin, avoids mixed-content failures behind TLS, and removes the need for a public Broadcast URL environment variable.
 
